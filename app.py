@@ -1151,6 +1151,46 @@ total_aum_ret = calc_net_return(total_aum, total_aum_prin)
 total_client_cnt = int(active_accounts_df["고객명"].nunique()) if not active_accounts_df.empty else 0
 total_active_acc_cnt = len(active_accounts_df)
 
+# 좌측 사이드바용 자산군별 수익률 (연금저축 / 국내 랩어카운트 / 미국 랩어카운트)
+if not active_accounts_df.empty:
+    pen_active_df = active_accounts_df[active_accounts_df["자산군"] == "연금저축"]
+    pen_sidebar_ret = (
+        calc_net_return(float(pen_active_df["평가금액"].sum()), float(pen_active_df["투자원금"].sum()))
+        if not pen_active_df.empty
+        else None
+    )
+else:
+    pen_sidebar_ret = None
+
+kr_rap_ret, us_rap_ret = None, None
+if not df_rap.empty and "계좌명" in df_rap.columns:
+    rap_active_sb = (
+        df_rap[df_rap["비고"].astype(str).str.strip() != "해지"].copy()
+        if "비고" in df_rap.columns
+        else df_rap.copy()
+    )
+    if not rap_active_sb.empty:
+        rap_latest_sb = rap_active_sb.sort_values("날짜").groupby(["고객명", "계좌명"]).tail(1).copy()
+        if "수익률(%)" not in rap_latest_sb.columns:
+            rap_latest_sb["수익률(%)"] = rap_latest_sb.apply(
+                lambda r: calc_net_return(float(r.get("평가자산", 0)), float(r.get("투자원금", 0))),
+                axis=1,
+            )
+        kr_rows = rap_latest_sb[rap_latest_sb["계좌명"].astype(str).str.contains("국내", na=False)]
+        us_rows = rap_latest_sb[rap_latest_sb["계좌명"].astype(str).str.contains("미국", na=False)]
+        if not kr_rows.empty:
+            kr_rap_ret = float(kr_rows["수익률(%)"].mean())
+        if not us_rows.empty:
+            us_rap_ret = float(us_rows["수익률(%)"].mean())
+
+
+def _sidebar_ret_html(val):
+    if val is None:
+        return '<span style="color:#94A3B8 !important; font-weight:700;">-</span>'
+    color = "#FF8A80" if val >= 0 else "#82B1FF"
+    return f'<span style="color:{color} !important; font-weight:800;">{fmt_signed_pct(val)}</span>'
+
+
 # ==========================================
 # 사이드바: 전문가 제어 패널
 # ==========================================
@@ -1176,8 +1216,19 @@ with st.sidebar:
             <div class="sidebar-stat-val">{fmt_krw(total_aum)}</div>
         </div>
         <div class="sidebar-stat">
-            <div class="sidebar-stat-label">전체 가중평균 수익률</div>
-            <div class="sidebar-stat-val" style="color:{'#FF8A80' if total_aum_ret >= 0 else '#82B1FF'} !important;">{fmt_signed_pct(total_aum_ret)}</div>
+            <div class="sidebar-stat-label" style="margin-bottom:8px;">주요 운용 수익률 현황</div>
+            <div style="display:flex; justify-content:space-between; align-items:center; padding:5px 0; border-bottom:1px solid rgba(255,255,255,0.08); font-size:13.5px;">
+                <span style="color:#CBD5E1 !important;">연금저축 수익률</span>
+                {_sidebar_ret_html(pen_sidebar_ret)}
+            </div>
+            <div style="display:flex; justify-content:space-between; align-items:center; padding:5px 0; border-bottom:1px solid rgba(255,255,255,0.08); font-size:13.5px;">
+                <span style="color:#CBD5E1 !important;">국내 랩어카운트</span>
+                {_sidebar_ret_html(kr_rap_ret)}
+            </div>
+            <div style="display:flex; justify-content:space-between; align-items:center; padding:5px 0 2px 0; font-size:13.5px;">
+                <span style="color:#CBD5E1 !important;">미국 랩어카운트</span>
+                {_sidebar_ret_html(us_rap_ret)}
+            </div>
         </div>
         <div class="sidebar-stat">
             <div class="sidebar-stat-label">관리 고객 / 운용 계좌</div>
