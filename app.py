@@ -1,316 +1,1128 @@
-import streamlit as st
-import pandas as pd
-import plotly.express as px
-import yfinance as yf
+import html
+import os
 from functools import reduce
 
-st.set_page_config(layout="wide", page_title="VVIP 종합 자산관리 대시보드", page_icon="logo.png")
+import pandas as pd
+import plotly.express as px
+import plotly.graph_objects as go
+import streamlit as st
 
-# 👇 스마트폰 바탕화면 앱 아이콘 강제 적용을 위한 HTML 주입 👇
-st.markdown("""
+try:
+    import yfinance as yf
+except ImportError:
+    yf = None
+
+# ==========================================
+# 페이지 기본 설정
+# ==========================================
+_PAGE_ICON = "logo.png" if os.path.exists("logo.png") else "💼"
+st.set_page_config(
+    layout="wide",
+    page_title="프라이빗 종합 자산관리 현황판",
+    page_icon=_PAGE_ICON,
+    initial_sidebar_state="expanded",
+)
+
+# 스마트폰 바탕화면 앱 아이콘 메타 태그
+st.markdown(
+    """
     <link rel="apple-touch-icon" href="logo.png">
     <link rel="icon" type="image/png" sizes="192x192" href="logo.png">
-""", unsafe_allow_html=True)
+    """,
+    unsafe_allow_html=True,
+)
+
 # ==========================================
-# 🔒 프라이빗 보안: 비밀번호 잠금 기능
+# 프라이빗 뱅킹(PB) 전용 스타일 시트
+# ==========================================
+CUSTOM_CSS = """
+<style>
+@import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');
+
+html, body, [class*="css"] {
+    font-family: 'Pretendard', 'Malgun Gothic', -apple-system, BlinkMacSystemFont, sans-serif;
+    color: #1E293B;
+}
+
+.stApp {
+    background-color: #F6F8FB;
+}
+
+.block-container {
+    padding-top: 1.4rem;
+    padding-bottom: 3rem;
+    max-width: 1440px;
+}
+
+/* 상단 브랜드 배너 */
+.pb-hero {
+    background: linear-gradient(135deg, #0B1F33 0%, #163859 60%, #1E4970 100%);
+    color: #FFFFFF;
+    padding: 26px 32px;
+    border-radius: 16px;
+    border-bottom: 3px solid #C5A059;
+    box-shadow: 0 10px 28px rgba(11, 31, 51, 0.14);
+    margin-bottom: 18px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 16px;
+}
+.pb-hero-sub {
+    font-size: 12px;
+    letter-spacing: 2px;
+    color: #DFC080;
+    font-weight: 600;
+    margin-bottom: 6px;
+}
+.pb-hero-title {
+    font-size: 27px;
+    font-weight: 800;
+    letter-spacing: -0.5px;
+    margin: 0;
+    color: #FFFFFF;
+}
+.pb-hero-desc {
+    font-size: 13.5px;
+    color: #CBD5E1;
+    margin-top: 6px;
+}
+.pb-hero-badge {
+    background: rgba(255, 255, 255, 0.10);
+    border: 1px solid rgba(223, 192, 128, 0.45);
+    padding: 10px 18px;
+    border-radius: 12px;
+    text-align: right;
+    min-width: 185px;
+}
+.pb-hero-badge-label {
+    font-size: 11.5px;
+    color: #DFC080;
+    font-weight: 600;
+}
+.pb-hero-badge-val {
+    font-size: 16px;
+    font-weight: 700;
+    color: #FFFFFF;
+    margin-top: 2px;
+}
+
+/* 증시 티커 바 */
+.market-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+    margin-bottom: 20px;
+}
+@media (max-width: 900px) {
+    .market-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.market-card {
+    background: #FFFFFF;
+    border: 1px solid #E2E8F0;
+    border-radius: 12px;
+    padding: 13px 16px;
+    box-shadow: 0 2px 8px rgba(15, 37, 55, 0.04);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+.market-region {
+    font-size: 11px;
+    color: #64748B;
+    font-weight: 600;
+}
+.market-name {
+    font-size: 14px;
+    font-weight: 700;
+    color: #0F2537;
+    margin-top: 2px;
+}
+.market-val {
+    font-size: 17px;
+    font-weight: 800;
+    color: #0F2537;
+    text-align: right;
+}
+.market-delta-up {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: #D93025;
+    text-align: right;
+}
+.market-delta-down {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: #1A73E8;
+    text-align: right;
+}
+.market-delta-flat {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #64748B;
+    text-align: right;
+}
+
+/* KPI 카드 */
+.kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+    margin: 12px 0 20px 0;
+}
+@media (max-width: 960px) {
+    .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.kpi-card {
+    background: #FFFFFF;
+    border: 1px solid #E2E8F0;
+    border-top: 3px solid #0F2537;
+    border-radius: 14px;
+    padding: 18px 20px;
+    box-shadow: 0 4px 14px rgba(15, 37, 55, 0.05);
+}
+.kpi-card.accent-gold { border-top-color: #C5A059; }
+.kpi-card.accent-red { border-top-color: #D93025; }
+.kpi-card.accent-blue { border-top-color: #1A73E8; }
+.kpi-card.accent-navy { border-top-color: #0F2537; }
+.kpi-label {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #64748B;
+    margin-bottom: 8px;
+}
+.kpi-value {
+    font-size: 24px;
+    font-weight: 800;
+    color: #0F2537;
+    letter-spacing: -0.5px;
+    line-height: 1.2;
+}
+.kpi-value.up { color: #D93025; }
+.kpi-value.down { color: #1A73E8; }
+.kpi-sub {
+    font-size: 12px;
+    color: #64748B;
+    margin-top: 6px;
+}
+
+/* 섹션 카드 & 헤더 */
+.pb-section-title {
+    font-size: 18px;
+    font-weight: 800;
+    color: #0F2537;
+    border-left: 4px solid #C5A059;
+    padding-left: 11px;
+    margin: 10px 0 14px 0;
+}
+.pb-card {
+    background: #FFFFFF;
+    border: 1px solid #E2E8F0;
+    border-radius: 14px;
+    padding: 20px 22px;
+    box-shadow: 0 3px 12px rgba(15, 37, 55, 0.04);
+    margin-bottom: 16px;
+}
+
+/* 세액공제 진단 카드 */
+.tax-box {
+    background: linear-gradient(135deg, #F8FAFC 0%, #EEF4FA 100%);
+    border: 1px solid #CBD5E1;
+    border-left: 4px solid #0F2537;
+    border-radius: 14px;
+    padding: 16px 20px;
+    margin-bottom: 18px;
+}
+.tax-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+.tax-title {
+    font-size: 14.5px;
+    font-weight: 700;
+    color: #0F2537;
+}
+.tax-amount {
+    font-size: 15px;
+    font-weight: 800;
+    color: #163859;
+}
+.tax-bar-bg {
+    width: 100%;
+    height: 10px;
+    background: #DCE5F0;
+    border-radius: 999px;
+    overflow: hidden;
+    margin-bottom: 10px;
+}
+.tax-bar-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #0F2537, #C5A059);
+    border-radius: 999px;
+}
+.tax-meta {
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    font-size: 12.5px;
+    color: #475569;
+}
+
+/* 전문 금융 테이블 */
+.pb-table-wrap {
+    overflow-x: auto;
+    border-radius: 12px;
+    border: 1px solid #E2E8F0;
+    background: #FFFFFF;
+}
+.pb-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14px;
+}
+.pb-table thead th {
+    background-color: #0F2537;
+    color: #FFFFFF;
+    padding: 12px 14px;
+    font-weight: 600;
+    text-align: center;
+    white-space: nowrap;
+}
+.pb-table tbody td {
+    padding: 11px 14px;
+    border-bottom: 1px solid #EDF2F7;
+    text-align: right;
+    white-space: nowrap;
+    color: #1E293B;
+}
+.pb-table tbody td.center { text-align: center; }
+.pb-table tbody td.left { text-align: left; }
+.pb-table tbody tr:hover { background-color: #F8FAFC; }
+.pb-table tbody tr.total-row {
+    background-color: #EFF4FA;
+    border-top: 2px solid #0F2537;
+    font-weight: 800;
+    font-size: 15px;
+}
+.num-up { color: #D93025 !important; font-weight: 700; }
+.num-down { color: #1A73E8 !important; font-weight: 700; }
+.num-flat { color: #475569 !important; font-weight: 600; }
+
+/* 계좌 구분 배지 */
+.cat-badge {
+    display: inline-block;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: -0.2px;
+}
+.cat-rap   { background: #E6F0FA; color: #164E87; }
+.cat-isa   { background: #F1EAF9; color: #6B3FA0; }
+.cat-pen   { background: #E6F6EC; color: #1A7443; }
+.cat-irp   { background: #E6F4F1; color: #0F6B5E; }
+.cat-stock { background: #FFF1E6; color: #C2590E; }
+.cat-fund  { background: #FEF8E1; color: #9A7400; }
+.cat-term  { background: #FEE2E2; color: #B91C1C; }
+
+/* 탭 스타일 */
+.stTabs [data-baseweb="tab-list"] {
+    gap: 6px;
+    background-color: #EBF0F6;
+    padding: 6px;
+    border-radius: 12px;
+}
+.stTabs [data-baseweb="tab"] {
+    height: 42px;
+    border-radius: 8px;
+    padding: 0 18px;
+    font-weight: 700;
+    font-size: 14.5px;
+    color: #475569;
+    background-color: transparent;
+}
+.stTabs [aria-selected="true"] {
+    background-color: #0F2537 !important;
+    color: #FFFFFF !important;
+    box-shadow: 0 2px 8px rgba(15, 37, 55, 0.18);
+}
+
+/* 로그인 카드 */
+.login-shell {
+    background: #FFFFFF;
+    border: 1px solid #E2E8F0;
+    border-top: 5px solid #0F2537;
+    border-radius: 18px;
+    padding: 36px 34px 28px 34px;
+    box-shadow: 0 16px 40px rgba(15, 37, 55, 0.10);
+    margin-top: 32px;
+}
+.login-eyebrow {
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    color: #B89347;
+    margin-bottom: 6px;
+}
+.login-title {
+    font-size: 24px;
+    font-weight: 800;
+    color: #0F2537;
+    margin-bottom: 8px;
+}
+.login-desc {
+    font-size: 13.5px;
+    color: #64748B;
+    margin-bottom: 20px;
+}
+
+/* 사이드바 정돈 */
+section[data-testid="stSidebar"] {
+    background-color: #0F2537;
+    color: #E2E8F0;
+}
+section[data-testid="stSidebar"] * {
+    color: #E2E8F0;
+}
+section[data-testid="stSidebar"] .stButton > button {
+    background-color: #C5A059;
+    color: #0B1F33 !important;
+    font-weight: 700;
+    border: none;
+    border-radius: 10px;
+    width: 100%;
+}
+section[data-testid="stSidebar"] .stButton > button:hover {
+    background-color: #DFC080;
+}
+.sidebar-stat {
+    background: rgba(255, 255, 255, 0.07);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 12px;
+    padding: 12px 14px;
+    margin-bottom: 10px;
+}
+.sidebar-stat-label {
+    font-size: 11.5px;
+    color: #94A3B8 !important;
+}
+.sidebar-stat-val {
+    font-size: 17px;
+    font-weight: 800;
+    color: #FFFFFF !important;
+    margin-top: 2px;
+}
+</style>
+"""
+st.markdown(CUSTOM_CSS, unsafe_allow_html=True)
+
+# ==========================================
+# 프라이빗 보안: 비밀번호 잠금
 # ==========================================
 if "authenticated" not in st.session_state:
     st.session_state["authenticated"] = False
 
 if not st.session_state["authenticated"]:
-    st.markdown("<br><br><br>", unsafe_allow_html=True)
-    col1, col2, col3 = st.columns([1, 2, 1])
-    with col2:
-        st.title("🔒 VVIP 프라이빗 자산관리")
-        st.write("안전한 고객 데이터 관리를 위해 비밀번호를 입력해 주세요.")
-        pwd = st.text_input("비밀번호", type="password")
-        if st.button("입장하기"):
-            if pwd == "0311":
-                st.session_state["authenticated"] = True
-                st.rerun()  
-            else:
-                st.error("🚨 비밀번호가 틀렸습니다. 다시 확인해 주세요.")
-    st.stop()  
+    _, col_mid, _ = st.columns([1.2, 1.8, 1.2])
+    with col_mid:
+        st.markdown(
+            """
+            <div class="login-shell">
+                <div class="login-eyebrow">전담 자산관리 포털</div>
+                <div class="login-title">프라이빗 종합 자산관리 현황판</div>
+                <div class="login-desc">고객 자산 정보 보호를 위해 비밀번호를 입력한 뒤 입장해 주세요.</div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+        with st.form("login_form", clear_on_submit=False):
+            pwd = st.text_input("비밀번호", type="password", placeholder="비밀번호를 입력하세요")
+            submitted = st.form_submit_button("입장하기", width="stretch")
+            if submitted:
+                if pwd == "0311":
+                    st.session_state["authenticated"] = True
+                    st.rerun()
+                else:
+                    st.error("비밀번호가 올바르지 않습니다. 다시 확인해 주세요.")
+    st.stop()
 
 # ==========================================
-# 💡 데이터 연동 설정
+# 데이터 연동 설정 (시트 고유 번호 기반)
 # ==========================================
 SHEET_ID = "1kQGu9NH2iKmBTYDMTEHxxlPnTIFOEoTyB9fN6Cf-gek"
 
-RAP_SHEET_GID = "1303130540"
-REP_SHEET_GID = "1430586087"
-PENSION_SHEET_GID = "282799969"
-IRP_SHEET_GID = "1167441523"
-STOCK_SHEET_GID = "1558094314"
-FUND_SHEET_GID = "256074588"
-ISA_SHEET_GID = "1361728787"
+RAP_SHEET_GID = "1303130540"       # 랩어카운트 투자현황
+REP_SHEET_GID = "1430586087"       # 본사대표계좌
+PENSION_SHEET_GID = "282799969"    # 연금저축
+IRP_SHEET_GID = "1167441523"       # IRP
+STOCK_SHEET_GID = "1558094314"     # 주식계좌
+FUND_SHEET_GID = "256074588"       # 펀드계좌
+ISA_SHEET_GID = "1361728787"       # ISA계좌
 
-def mask_name(name):
+ASSET_COLORS = {
+    "랩어카운트": "#164E87",
+    "ISA계좌": "#6B3FA0",
+    "연금저축": "#1A7443",
+    "IRP": "#0F6B5E",
+    "주식계좌": "#C2590E",
+    "펀드계좌": "#C59B1B",
+}
+
+CAT_BADGE_CLASS = {
+    "랩어카운트": "cat-rap",
+    "ISA계좌": "cat-isa",
+    "연금저축": "cat-pen",
+    "IRP": "cat-irp",
+    "주식계좌": "cat-stock",
+    "펀드계좌": "cat-fund",
+}
+
+# ==========================================
+# 유틸리티 함수
+# ==========================================
+def mask_name(name: str, enabled: bool = True) -> str:
     name = str(name).strip()
-    if len(name) <= 1: return name
-    elif len(name) == 2: return name[0] + "*"
-    else: return name[0] + "*" * (len(name) - 2) + name[-1]
+    if not enabled or len(name) <= 1:
+        return name
+    if len(name) == 2:
+        return name[0] + "*"
+    return name[0] + "*" * (len(name) - 2) + name[-1]
 
-def normalize_pct_series(series):
+
+def fmt_krw(val: float) -> str:
+    return f"{val:,.0f}원"
+
+
+def fmt_signed_krw(val: float) -> str:
+    if val > 0:
+        return f"+{val:,.0f}원"
+    if val < 0:
+        return f"{val:,.0f}원"
+    return "0원"
+
+
+def fmt_signed_pct(val: float) -> str:
+    if val > 0:
+        return f"+{val:.2f}%"
+    if val < 0:
+        return f"{val:.2f}%"
+    return "0.00%"
+
+
+def delta_class(val: float) -> str:
+    if val > 0:
+        return "num-up"
+    if val < 0:
+        return "num-down"
+    return "num-flat"
+
+
+def kpi_value_class(val: float) -> str:
+    if val > 0:
+        return "up"
+    if val < 0:
+        return "down"
+    return ""
+
+
+def calc_net_return(eval_amt: float, prin_amt: float) -> float:
+    if prin_amt and prin_amt > 0:
+        return ((eval_amt - prin_amt) / prin_amt) * 100.0
+    return 0.0
+
+
+def normalize_pct_series(series: pd.Series) -> pd.Series:
     raw = series.astype(str)
-    has_pct = raw.str.contains('%', na=False)
-    num = pd.to_numeric(raw.str.replace(r'[^0-9.-]', '', regex=True), errors='coerce').fillna(0)
+    has_pct = raw.str.contains("%", na=False)
+    num = pd.to_numeric(raw.str.replace(r"[^0-9.-]", "", regex=True), errors="coerce").fillna(0)
     return num.where(has_pct | (num.abs() > 10), (num * 100)).round(2)
+
+
+def is_terminated(row) -> bool:
+    return str(row.get("비고", "운용중")).strip() == "해지"
+
+
+def style_plotly_layout(fig, height=380, y_title=None, show_legend=True):
+    fig.update_layout(
+        height=height,
+        paper_bgcolor="#FFFFFF",
+        plot_bgcolor="#FFFFFF",
+        font=dict(family="Pretendard, Malgun Gothic, sans-serif", color="#1E293B", size=13),
+        margin=dict(t=46, b=36, l=16, r=16),
+        showlegend=show_legend,
+        hovermode="x unified",
+        hoverlabel=dict(bgcolor="#0F2537", font_color="#FFFFFF", font_size=13),
+        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
+    )
+    fig.update_xaxes(showgrid=False, linecolor="#CBD5E1")
+    fig.update_yaxes(gridcolor="#EDF2F7", zerolinecolor="#CBD5E1", title=y_title)
+    return fig
+
 
 @st.cache_data(ttl=900)
 def get_market_indices():
-    indices = {"코스피": "^KS11", "코스닥": "^KQ11", "S&P 500": "^GSPC", "나스닥": "^IXIC"}
-    data = {}
-    for name, ticker in indices.items():
+    indices = [
+        ("국내", "코스피", "^KS11"),
+        ("국내", "코스닥", "^KQ11"),
+        ("미국", "S&P 500", "^GSPC"),
+        ("미국", "나스닥", "^IXIC"),
+    ]
+    result = []
+    for region, name, ticker in indices:
+        if yf is None:
+            result.append((region, name, 0.0, 0.0))
+            continue
         try:
-            tk = yf.Ticker(ticker)
-            hist = tk.history(period="10d").dropna(subset=['Close'])
+            hist = yf.Ticker(ticker).history(period="10d").dropna(subset=["Close"])
             if len(hist) >= 2:
-                data[name] = (hist['Close'].iloc[-1], ((hist['Close'].iloc[-1] - hist['Close'].iloc[-2]) / hist['Close'].iloc[-2]) * 100)
+                curr = float(hist["Close"].iloc[-1])
+                prev = float(hist["Close"].iloc[-2])
+                pct = ((curr - prev) / prev) * 100.0 if prev else 0.0
+                result.append((region, name, curr, pct))
+            elif len(hist) == 1:
+                result.append((region, name, float(hist["Close"].iloc[-1]), 0.0))
             else:
-                data[name] = (hist['Close'].iloc[-1] if len(hist)==1 else 0, 0.0)
-        except:
-            data[name] = (0, 0)
-    return data
+                result.append((region, name, 0.0, 0.0))
+        except Exception:
+            result.append((region, name, 0.0, 0.0))
+    return result
+
 
 # ==========================================
-# 🛡️ 데이터 로드 함수들
+# 구글 시트 데이터 로드 함수
 # ==========================================
+def _read_sheet_csv(gid: str) -> pd.DataFrame:
+    if not gid:
+        return pd.DataFrame()
+    url = f"https://docs.google.com/spreadsheets/d/{SHEET_ID}/export?format=csv&gid={gid}"
+    try:
+        df = pd.read_csv(url, on_bad_lines="skip")
+        if df.empty or (len(df.columns) > 0 and "<html" in str(df.columns[0]).lower()):
+            return pd.DataFrame()
+        return df
+    except Exception:
+        return pd.DataFrame()
+
+
+def _clean_client_col(df: pd.DataFrame) -> pd.DataFrame:
+    if "고객명" in df.columns:
+        df["고객명"] = df["고객명"].apply(lambda x: str(x).strip())
+        df = df[(df["고객명"] != "") & (df["고객명"] != "nan") & (df["고객명"] != "None")]
+        df = df.dropna(subset=["고객명"])
+    return df
+
+
+def _clean_numeric_cols(df: pd.DataFrame, cols: list) -> pd.DataFrame:
+    for col in cols:
+        if col in df.columns:
+            df[col] = df[col].astype(str).str.replace(r"[^0-9.-]", "", regex=True)
+            df[col] = pd.to_numeric(df[col], errors="coerce").fillna(0)
+    return df
+
+
 @st.cache_data(ttl=60)
 def load_rep_data():
-    if not REP_SHEET_GID: return pd.DataFrame()
-    url = f"https://docs.google.com/spreadsheets/d/{SHEET_ID}/export?format=csv&gid={REP_SHEET_GID}"
-    try:
-        df = pd.read_csv(url, on_bad_lines='skip')
-        if df.empty or (len(df.columns) > 0 and '<html' in str(df.columns[0]).lower()): return pd.DataFrame()
-        
-        df.columns = [str(c).replace('\n', '').strip() for c in df.columns]
-        
-        if '상품명' in df.columns:
-            df['상품명'] = df['상품명'].apply(lambda x: str(x).strip())
-            def is_valid(name):
-                if len(name) < 2: return False
-                if name in ['1M', '3M', '6M', '1Y', '(단위:억원)', '수익률', '상품명', '기준일', 'nan', 'None']: return False
-                try:
-                    float(name.replace(',', ''))
-                    return False
-                except:
-                    return True
-            df = df[df['상품명'].apply(is_valid)]
-            
-        for col in df.columns:
-            if col not in ['상품명', '기준일']:
-                df[col] = df[col].astype(str).str.replace(r'[^0-9.-]', '', regex=True)
-                df[col] = pd.to_numeric(df[col], errors='coerce')
-                
-        if '기준일' in df.columns:
-            df['기준일'] = pd.to_datetime(df['기준일'], errors='coerce')
+    df = _read_sheet_csv(REP_SHEET_GID)
+    if df.empty:
         return df
-    except: 
-        return pd.DataFrame()
+
+    df.columns = [str(c).replace("\n", "").strip() for c in df.columns]
+
+    if "상품명" in df.columns:
+        df["상품명"] = df["상품명"].apply(lambda x: str(x).strip())
+
+        def is_valid(name):
+            if len(name) < 2:
+                return False
+            if name in ["1M", "3M", "6M", "1Y", "(단위:억원)", "수익률", "상품명", "기준일", "nan", "None"]:
+                return False
+            try:
+                float(name.replace(",", ""))
+                return False
+            except Exception:
+                return True
+
+        df = df[df["상품명"].apply(is_valid)]
+
+    for col in df.columns:
+        if col not in ["상품명", "기준일"]:
+            df[col] = df[col].astype(str).str.replace(r"[^0-9.-]", "", regex=True)
+            df[col] = pd.to_numeric(df[col], errors="coerce")
+
+    if "기준일" in df.columns:
+        df["기준일"] = pd.to_datetime(df["기준일"], errors="coerce")
+    return df
+
 
 @st.cache_data(ttl=60)
 def load_rap_data():
-    url = f"https://docs.google.com/spreadsheets/d/{SHEET_ID}/export?format=csv&gid={RAP_SHEET_GID}"
-    try:
-        df = pd.read_csv(url, on_bad_lines='skip')
-        if df.empty or (len(df.columns) > 0 and '<html' in str(df.columns[0]).lower()): return pd.DataFrame()
-        
-        df.columns = [str(c).replace(' ', '').strip() for c in df.columns]
-        
-        if '총수익률(%)' in df.columns: df.rename(columns={'총수익률(%)': '수익률(%)'}, inplace=True)
-        if '랩종류' in df.columns and '계좌명' not in df.columns: df.rename(columns={'랩종류': '계좌명'}, inplace=True)
-        
-        if '고객명' in df.columns:
-            df['고객명'] = df['고객명'].apply(lambda x: str(x).strip())
-            df = df[(df['고객명'] != '') & (df['고객명'] != 'nan') & (df['고객명'] != 'None')]
-            df = df.dropna(subset=['고객명'])
-            
-        if '계좌명' not in df.columns: df['계좌명'] = '기본투자'
-        df['계좌명'] = df['계좌명'].apply(lambda x: str(x).replace('랩', '투자'))
-        
-        cols_to_clean = ['초기투자금', '추가투자금', '정산수익금', '누적수익금', '투자원금', '총투자금', '평가자산', '원금대비수익률(%)', '수익률(%)']
-        for col in cols_to_clean:
-            if col in df.columns:
-                df[col] = df[col].astype(str).str.replace(r'[^0-9.-]', '', regex=True)
-                df[col] = pd.to_numeric(df[col], errors='coerce').fillna(0)
-                
-        if '날짜' in df.columns: df['날짜'] = pd.to_datetime(df['날짜'], errors='coerce')
+    df = _read_sheet_csv(RAP_SHEET_GID)
+    if df.empty:
         return df
-    except:
-        return pd.DataFrame()
+
+    df.columns = [str(c).replace(" ", "").strip() for c in df.columns]
+
+    if "총수익률(%)" in df.columns:
+        df.rename(columns={"총수익률(%)": "수익률(%)"}, inplace=True)
+    if "랩종류" in df.columns and "계좌명" not in df.columns:
+        df.rename(columns={"랩종류": "계좌명"}, inplace=True)
+
+    df = _clean_client_col(df)
+
+    if "계좌명" not in df.columns:
+        df["계좌명"] = "기본투자"
+    df["계좌명"] = df["계좌명"].apply(lambda x: str(x).replace("랩", "투자").strip())
+
+    cols = [
+        "초기투자금",
+        "추가투자금",
+        "정산수익금",
+        "누적수익금",
+        "투자원금",
+        "총투자금",
+        "평가자산",
+        "원금대비수익률(%)",
+        "수익률(%)",
+    ]
+    df = _clean_numeric_cols(df, cols)
+
+    if "날짜" in df.columns:
+        df["날짜"] = pd.to_datetime(df["날짜"], errors="coerce")
+    return df
+
 
 @st.cache_data(ttl=60)
-def load_pension_sheet(gid, default_acc_name):
-    if not gid: return pd.DataFrame()
-    url = f"https://docs.google.com/spreadsheets/d/{SHEET_ID}/export?format=csv&gid={gid}"
-    try:
-        df = pd.read_csv(url, on_bad_lines='skip')
-        if df.empty or (len(df.columns) > 0 and '<html' in str(df.columns[0]).lower()): return pd.DataFrame()
-        
-        df.columns = [str(c).replace(' ', '').strip() for c in df.columns]
-        
-        if '고객명' in df.columns:
-            df['고객명'] = df['고객명'].apply(lambda x: str(x).strip())
-            df = df[(df['고객명'] != '') & (df['고객명'] != 'nan') & (df['고객명'] != 'None')]
-            df = df.dropna(subset=['고객명'])
-            
-        if '계좌명' not in df.columns:
-            df['계좌명'] = default_acc_name
-        else:
-            df['계좌명'] = df['계좌명'].fillna(default_acc_name).astype(str).str.strip()
-            df.loc[df['계좌명'] == '', '계좌명'] = default_acc_name
-            
-        if '계좌명' in df.columns and '고객명' in df.columns and '날짜' in df.columns and not df.empty:
-            df['temp_count'] = df.groupby(['고객명', '날짜', '계좌명']).cumcount() + 1
-            df['계좌명'] = df.apply(lambda x: f"{x['계좌명']}_{x['temp_count']}" if x['temp_count'] > 1 else x['계좌명'], axis=1)
-            
-        for col in ['납입원금', '평가금액', '올해납입액']:
-            if col in df.columns:
-                df[col] = df[col].astype(str).str.replace(r'[^0-9.-]', '', regex=True)
-                df[col] = pd.to_numeric(df[col], errors='coerce').fillna(0)
-                
-        if '수익률(%)' in df.columns:
-            df['수익률(%)'] = normalize_pct_series(df['수익률(%)'])
-        elif '평가금액' in df.columns and '납입원금' in df.columns:
-            df['수익률(%)'] = df.apply(lambda r: round((r['평가금액'] / r['납입원금']) * 100, 2) if r['납입원금'] else 0.0, axis=1)
-            
-        if '날짜' in df.columns: df['날짜'] = pd.to_datetime(df['날짜'], errors='coerce')
+def load_pension_sheet(gid: str, default_acc_name: str):
+    df = _read_sheet_csv(gid)
+    if df.empty:
         return df
-    except:
-        return pd.DataFrame()
+
+    df.columns = [str(c).replace(" ", "").strip() for c in df.columns]
+    df = _clean_client_col(df)
+
+    if "계좌명" not in df.columns:
+        df["계좌명"] = default_acc_name
+    else:
+        df["계좌명"] = df["계좌명"].fillna(default_acc_name).astype(str).str.strip()
+        df.loc[df["계좌명"] == "", "계좌명"] = default_acc_name
+
+    if "날짜" in df.columns:
+        df["날짜"] = pd.to_datetime(df["날짜"], errors="coerce")
+
+    if {"계좌명", "고객명", "날짜"}.issubset(df.columns) and not df.empty:
+        df["temp_count"] = df.groupby(["고객명", "날짜", "계좌명"]).cumcount() + 1
+        df["계좌명"] = df.apply(
+            lambda x: f"{x['계좌명']}_{x['temp_count']}" if x["temp_count"] > 1 else x["계좌명"],
+            axis=1,
+        )
+
+    df = _clean_numeric_cols(df, ["납입원금", "평가금액", "올해납입액"])
+
+    if {"평가금액", "납입원금"}.issubset(df.columns):
+        df["순수익률(%)"] = df.apply(
+            lambda r: round(calc_net_return(r["평가금액"], r["납입원금"]), 2), axis=1
+        )
+    elif "수익률(%)" in df.columns:
+        df["순수익률(%)"] = normalize_pct_series(df["수익률(%)"])
+    else:
+        df["순수익률(%)"] = 0.0
+
+    return df
+
 
 @st.cache_data(ttl=60)
 def load_stock_data():
-    if not STOCK_SHEET_GID: return pd.DataFrame()
-    url = f"https://docs.google.com/spreadsheets/d/{SHEET_ID}/export?format=csv&gid={STOCK_SHEET_GID}"
-    try:
-        df = pd.read_csv(url, on_bad_lines='skip')
-        if df.empty or (len(df.columns) > 0 and '<html' in str(df.columns[0]).lower()): return pd.DataFrame()
-        
-        df.columns = [str(c).replace(' ', '').strip() for c in df.columns]
-        
-        if '고객명' in df.columns:
-            df['고객명'] = df['고객명'].apply(lambda x: str(x).strip())
-            df = df[(df['고객명'] != '') & (df['고객명'] != 'nan') & (df['고객명'] != 'None')]
-            df = df.dropna(subset=['고객명'])
-            
-        if '원금' in df.columns and '투자원금' not in df.columns:
-            df.rename(columns={'원금': '투자원금'}, inplace=True)
-            
-        if '날짜' in df.columns: df['날짜'] = pd.to_datetime(df['날짜'], errors='coerce')
-        
-        if '고객명' in df.columns and '날짜' in df.columns and not df.empty:
-            df['계좌순번'] = df.groupby(['고객명', '날짜']).cumcount() + 1
-            df['계좌명'] = df['계좌순번'].apply(lambda x: f"위탁계좌 {x}")
-            
-        for col in ['투자원금', '평가금액', '갯수']:
-            if col in df.columns:
-                df[col] = df[col].astype(str).str.replace(r'[^0-9.-]', '', regex=True)
-                df[col] = pd.to_numeric(df[col], errors='coerce').fillna(0)
-        if '수익률(%)' in df.columns:
-            df['수익률(%)'] = normalize_pct_series(df['수익률(%)'])
+    df = _read_sheet_csv(STOCK_SHEET_GID)
+    if df.empty:
         return df
-    except:
-        return pd.DataFrame()
+
+    df.columns = [str(c).replace(" ", "").strip() for c in df.columns]
+    df = _clean_client_col(df)
+
+    if "원금" in df.columns and "투자원금" not in df.columns:
+        df.rename(columns={"원금": "투자원금"}, inplace=True)
+
+    if "날짜" in df.columns:
+        df["날짜"] = pd.to_datetime(df["날짜"], errors="coerce")
+
+    if {"고객명", "날짜"}.issubset(df.columns) and not df.empty:
+        df["계좌순번"] = df.groupby(["고객명", "날짜"]).cumcount() + 1
+        df["계좌명"] = df["계좌순번"].apply(lambda x: f"주식계좌 {x}")
+
+    df = _clean_numeric_cols(df, ["투자원금", "평가금액", "갯수"])
+
+    if {"평가금액", "투자원금"}.issubset(df.columns):
+        df["순수익률(%)"] = df.apply(
+            lambda r: round(calc_net_return(r["평가금액"], r["투자원금"]), 2), axis=1
+        )
+    elif "수익률(%)" in df.columns:
+        df["순수익률(%)"] = normalize_pct_series(df["수익률(%)"])
+    else:
+        df["순수익률(%)"] = 0.0
+
+    return df
+
 
 @st.cache_data(ttl=60)
 def load_fund_data():
-    if not FUND_SHEET_GID: return pd.DataFrame()
-    url = f"https://docs.google.com/spreadsheets/d/{SHEET_ID}/export?format=csv&gid={FUND_SHEET_GID}"
-    try:
-        df = pd.read_csv(url, on_bad_lines='skip')
-        if df.empty or (len(df.columns) > 0 and '<html' in str(df.columns[0]).lower()): return pd.DataFrame()
-        
-        df.columns = [str(c).replace(' ', '').strip() for c in df.columns]
-        
-        if '원금' in df.columns and '투자원금' not in df.columns:
-            df.rename(columns={'원금': '투자원금'}, inplace=True)
-        if '평가자산' in df.columns and '평가금액' not in df.columns:
-            df.rename(columns={'평가자산': '평가금액'}, inplace=True)
-            
-        if '고객명' in df.columns:
-            df['고객명'] = df['고객명'].apply(lambda x: str(x).strip())
-            df = df[(df['고객명'] != '') & (df['고객명'] != 'nan') & (df['고객명'] != 'None')]
-            df = df.dropna(subset=['고객명'])
-            
-        if '계좌명' not in df.columns:
-            df['계좌명'] = '수익증권계좌'
-        else:
-            df['계좌명'] = df['계좌명'].fillna('수익증권계좌').astype(str).str.strip()
-            df.loc[df['계좌명'] == '', '계좌명'] = '수익증권계좌'
-            
-        if '고객명' in df.columns and '날짜' in df.columns and not df.empty:
-            df['temp_count'] = df.groupby(['고객명', '날짜', '계좌명']).cumcount() + 1
-            df['계좌명'] = df.apply(lambda x: f"{x['계좌명']}_{x['temp_count']}" if x['temp_count'] > 1 else x['계좌명'], axis=1)
-            
-        for col in ['투자원금', '평가금액']:
-            if col in df.columns:
-                df[col] = df[col].astype(str).str.replace(r'[^0-9.-]', '', regex=True)
-                df[col] = pd.to_numeric(df[col], errors='coerce').fillna(0)
-                
-        if '수익률(%)' in df.columns:
-            df['수익률(%)'] = normalize_pct_series(df['수익률(%)'])
-        elif '평가금액' in df.columns and '투자원금' in df.columns:
-            df['수익률(%)'] = df.apply(lambda r: round((r['평가금액'] / r['투자원금']) * 100, 2) if r['투자원금'] else 0.0, axis=1)
-            
-        if '날짜' in df.columns: df['날짜'] = pd.to_datetime(df['날짜'], errors='coerce')
+    df = _read_sheet_csv(FUND_SHEET_GID)
+    if df.empty:
         return df
-    except:
-        return pd.DataFrame()
+
+    df.columns = [str(c).replace(" ", "").strip() for c in df.columns]
+
+    if "원금" in df.columns and "투자원금" not in df.columns:
+        df.rename(columns={"원금": "투자원금"}, inplace=True)
+    if "평가자산" in df.columns and "평가금액" not in df.columns:
+        df.rename(columns={"평가자산": "평가금액"}, inplace=True)
+
+    df = _clean_client_col(df)
+
+    if "계좌명" not in df.columns:
+        df["계좌명"] = "펀드계좌"
+    else:
+        df["계좌명"] = (
+            df["계좌명"]
+            .fillna("펀드계좌")
+            .astype(str)
+            .str.replace("수익증권계좌", "펀드계좌")
+            .str.replace("수익증권", "펀드")
+            .str.strip()
+        )
+        df.loc[df["계좌명"] == "", "계좌명"] = "펀드계좌"
+
+    if "날짜" in df.columns:
+        df["날짜"] = pd.to_datetime(df["날짜"], errors="coerce")
+
+    if {"고객명", "날짜", "계좌명"}.issubset(df.columns) and not df.empty:
+        df["temp_count"] = df.groupby(["고객명", "날짜", "계좌명"]).cumcount() + 1
+        df["계좌명"] = df.apply(
+            lambda x: f"{x['계좌명']}_{x['temp_count']}" if x["temp_count"] > 1 else x["계좌명"],
+            axis=1,
+        )
+
+    df = _clean_numeric_cols(df, ["투자원금", "평가금액"])
+
+    if {"평가금액", "투자원금"}.issubset(df.columns):
+        df["순수익률(%)"] = df.apply(
+            lambda r: round(calc_net_return(r["평가금액"], r["투자원금"]), 2), axis=1
+        )
+    elif "수익률(%)" in df.columns:
+        df["순수익률(%)"] = normalize_pct_series(df["수익률(%)"])
+    else:
+        df["순수익률(%)"] = 0.0
+
+    return df
+
 
 @st.cache_data(ttl=60)
 def load_isa_data():
-    if not ISA_SHEET_GID: return pd.DataFrame()
-    url = f"https://docs.google.com/spreadsheets/d/{SHEET_ID}/export?format=csv&gid={ISA_SHEET_GID}"
-    try:
-        df = pd.read_csv(url, on_bad_lines='skip')
-        if df.empty or (len(df.columns) > 0 and '<html' in str(df.columns[0]).lower()): return pd.DataFrame()
-        
-        df.columns = [str(c).replace(' ', '').strip() for c in df.columns]
-        
-        if '원금' in df.columns and '투자원금' not in df.columns:
-            df.rename(columns={'원금': '투자원금'}, inplace=True)
-        if '평가자산' in df.columns and '평가금액' not in df.columns:
-            df.rename(columns={'평가자산': '평가금액'}, inplace=True)
-        if '총수익률(%)' in df.columns and '수익률(%)' not in df.columns:
-            df.rename(columns={'총수익률(%)': '수익률(%)'}, inplace=True)
-            
-        if '고객명' in df.columns:
-            df['고객명'] = df['고객명'].apply(lambda x: str(x).strip())
-            df = df[(df['고객명'] != '') & (df['고객명'] != 'nan') & (df['고객명'] != 'None')]
-            df = df.dropna(subset=['고객명'])
-            
-        if '계좌명' not in df.columns:
-            df['계좌명'] = 'ISA계좌'
-        else:
-            df['계좌명'] = df['계좌명'].fillna('ISA계좌').astype(str).str.replace('일임형', '').str.strip()
-            df.loc[df['계좌명'] == '', '계좌명'] = 'ISA계좌'
-            
-        if '고객명' in df.columns and '날짜' in df.columns and not df.empty:
-            df['temp_count'] = df.groupby(['고객명', '날짜', '계좌명']).cumcount() + 1
-            df['계좌명'] = df.apply(lambda x: f"{x['계좌명']}_{x['temp_count']}" if x['temp_count'] > 1 else x['계좌명'], axis=1)
-            
-        for col in ['투자원금', '평가금액']:
-            if col in df.columns:
-                df[col] = df[col].astype(str).str.replace(r'[^0-9.-]', '', regex=True)
-                df[col] = pd.to_numeric(df[col], errors='coerce').fillna(0)
-                
-        if '수익률(%)' in df.columns:
-            df['수익률(%)'] = normalize_pct_series(df['수익률(%)'])
-        elif '평가금액' in df.columns and '투자원금' in df.columns:
-            df['수익률(%)'] = df.apply(lambda r: round((r['평가금액'] / r['투자원금']) * 100, 2) if r['투자원금'] else 0.0, axis=1)
-            
-        if '날짜' in df.columns: df['날짜'] = pd.to_datetime(df['날짜'], errors='coerce')
+    df = _read_sheet_csv(ISA_SHEET_GID)
+    if df.empty:
         return df
-    except:
+
+    df.columns = [str(c).replace(" ", "").strip() for c in df.columns]
+
+    if "원금" in df.columns and "투자원금" not in df.columns:
+        df.rename(columns={"원금": "투자원금"}, inplace=True)
+    if "평가자산" in df.columns and "평가금액" not in df.columns:
+        df.rename(columns={"평가자산": "평가금액"}, inplace=True)
+    if "총수익률(%)" in df.columns and "수익률(%)" not in df.columns:
+        df.rename(columns={"총수익률(%)": "수익률(%)"}, inplace=True)
+
+    df = _clean_client_col(df)
+
+    if "계좌명" not in df.columns:
+        df["계좌명"] = "ISA"
+    else:
+        df["계좌명"] = (
+            df["계좌명"]
+            .fillna("ISA")
+            .astype(str)
+            .str.replace("일임형", "")
+            .str.strip()
+        )
+        df.loc[df["계좌명"] == "", "계좌명"] = "ISA"
+
+    if "날짜" in df.columns:
+        df["날짜"] = pd.to_datetime(df["날짜"], errors="coerce")
+
+    if {"고객명", "날짜", "계좌명"}.issubset(df.columns) and not df.empty:
+        df["temp_count"] = df.groupby(["고객명", "날짜", "계좌명"]).cumcount() + 1
+        df["계좌명"] = df.apply(
+            lambda x: f"{x['계좌명']}_{x['temp_count']}" if x["temp_count"] > 1 else x["계좌명"],
+            axis=1,
+        )
+
+    df = _clean_numeric_cols(df, ["투자원금", "평가금액"])
+
+    if {"평가금액", "투자원금"}.issubset(df.columns):
+        df["순수익률(%)"] = df.apply(
+            lambda r: round(calc_net_return(r["평가금액"], r["투자원금"]), 2), axis=1
+        )
+    elif "수익률(%)" in df.columns:
+        df["순수익률(%)"] = normalize_pct_series(df["수익률(%)"])
+    else:
+        df["순수익률(%)"] = 0.0
+
+    return df
+
+
+# ==========================================
+# 데이터 통합 집계 함수
+# ==========================================
+def extract_latest_accounts(df_rap, df_isa, df_pen, df_irp, df_stock, df_fund):
+    """모든 계좌군에서 고객별·계좌별 최신 스냅샷을 추출합니다."""
+    records = []
+
+    sources = [
+        ("랩어카운트", df_rap, "평가자산", "투자원금", False),
+        ("ISA계좌", df_isa, "평가금액", "투자원금", False),
+        ("연금저축", df_pen, "평가금액", "납입원금", True),
+        ("IRP", df_irp, "평가금액", "납입원금", True),
+        ("주식계좌", df_stock, "평가금액", "투자원금", False),
+        ("펀드계좌", df_fund, "평가금액", "투자원금", False),
+    ]
+
+    for category, df, eval_col, prin_col, has_tax in sources:
+        if df.empty or "고객명" not in df.columns or "계좌명" not in df.columns:
+            continue
+        sorted_df = df.sort_values("날짜") if "날짜" in df.columns else df.copy()
+        for (client, acc), grp in sorted_df.groupby(["고객명", "계좌명"]):
+            latest = grp.iloc[-1]
+            term = is_terminated(latest)
+            eval_amt = float(latest.get(eval_col, 0))
+            prin_amt = float(latest.get(prin_col, 0))
+            tax_paid = float(latest.get("올해납입액", 0)) if has_tax else 0.0
+            profit = eval_amt - prin_amt
+            ret = calc_net_return(eval_amt, prin_amt)
+
+            records.append(
+                {
+                    "고객명": client,
+                    "자산군": category,
+                    "계좌명": acc,
+                    "기준일": latest.get("날짜", pd.NaT),
+                    "투자원금": prin_amt,
+                    "평가금액": eval_amt,
+                    "평가손익": profit,
+                    "수익률(%)": ret,
+                    "올해납입액": tax_paid,
+                    "해지여부": term,
+                }
+            )
+    return pd.DataFrame(records)
+
+
+def get_clean_history(df: pd.DataFrame, eval_col: str, prin_col: str) -> pd.DataFrame:
+    if df.empty or "날짜" not in df.columns:
+        return pd.DataFrame()
+    df_clean = df.dropna(subset=["날짜"]).copy()
+    if df_clean.empty:
         return pd.DataFrame()
 
-# ==========================================
-# 🖥️ 메인 화면 구성
-# ==========================================
-st.title("👑 VVIP 종합 자산관리 대시보드")
+    if "비고" in df_clean.columns:
+        mask = df_clean["비고"].astype(str).str.strip() == "해지"
+        df_clean.loc[mask, eval_col] = 0
+        df_clean.loc[mask, prin_col] = 0
 
+    p_eval = (
+        df_clean.pivot_table(index="날짜", columns="계좌명", values=eval_col, aggfunc="last")
+        .ffill()
+        .fillna(0)
+    )
+    p_prin = (
+        df_clean.pivot_table(index="날짜", columns="계좌명", values=prin_col, aggfunc="last")
+        .ffill()
+        .fillna(0)
+    )
+
+    return pd.DataFrame(
+        {
+            "날짜": p_eval.index,
+            f"{eval_col}_sum": p_eval.sum(axis=1).values,
+            f"{prin_col}_sum": p_prin.sum(axis=1).values,
+        }
+    )
+
+
+def render_kpi_cards(items):
+    """4개 항목 리스트 [(라벨, 값, 보조문구, 강조테두리클래스, 값색상클래스)]를 렌더링합니다."""
+    cards_html = '<div class="kpi-grid">'
+    for label, value, sub, border_cls, val_cls in items:
+        cards_html += f"""
+        <div class="kpi-card {border_cls}">
+            <div class="kpi-label">{html.escape(label)}</div>
+            <div class="kpi-value {val_cls}">{html.escape(value)}</div>
+            <div class="kpi-sub">{html.escape(sub)}</div>
+        </div>
+        """
+    cards_html += "</div>"
+    st.markdown(cards_html, unsafe_allow_html=True)
+
+
+def render_account_detail_section(
+    df_sub: pd.DataFrame,
+    category: str,
+    eval_col: str,
+    prin_col: str,
+    accent_color: str,
+    empty_msg: str,
+    is_rap: bool = False,
+    show_stock_seq: bool = False,
+):
+    if df_sub.empty:
+        st.info(empty_msg)
+        return
+
+    for acc in df_sub["계좌명"].unique():
+        acc_df = df_sub[df_sub["계좌명"] == acc].sort_values("날짜").copy()
+        latest = acc_df.iloc[-1]
+        terminated = is_terminated(latest)
+
+        eval_amt = float(latest.get(eval_col, 0))
+        prin_amt = float(latest.get(prin_col, 0))
+        profit = eval_amt - prin_amt
+        net_ret = calc_net_return(eval_amt, prin_amt)
+
+        badge_cls = "cat-term" if terminated else CAT_BADGE_CLASS.get(category, "cat-rap")
+        status_txt = "해지 계좌" if terminated else "운용 중"
+        latest_dt = latest.get("날짜")
+        dt_str = latest_dt.strftime("%Y-%m-%d") if pd.notna(latest_dt) else "-"
+
+        st.markdown(
+            f"""
+            <div style="display:flex; justify-content:space-between; align-items:center; margin:8px 0 6px 0; flex-wrap:wrap; gap:8px;">
+                <div style="display:flex; align-items:center; gap:10px;">
+                    <span class="cat-badge {badge_cls}">{status_txt}</span>
+                    <span style="font-size:18px; font-weight:800; color:#0F2537;">{html.escape(str(acc))}</span>
+                </div>
+                <span style="font-size:12.5px; color:#64748B;">최종 기준일: {dt_str}</span>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+        if is_rap:
+            val_tot_ret = float(latest.get("수익률(%)", net_ret))
+            val_prin_ret = float(latest.get("원금대비수익률(%)", net_ret))
+            render_kpi_cards(
+                [
+                    ("현재 평가자산", fmt_krw(eval_amt), f"평가손익 {fmt_signed_krw(profit)}", "accent-navy", ""),
+                    ("투자원금", fmt_krw(prin_amt), f"초기 {fmt_krw(float(latest.get('초기투자금', 0)))}", "accent-gold", ""),
+                    ("원금대비 수익률", fmt_signed_pct(val_prin_ret), "평가금액 기준 수익률", "accent-red" if val_prin_ret >= 0 else "accent-blue", kpi_value_class(val_prin_ret)),
+                    ("누적 총 수익률", fmt_signed_pct(val_tot_ret), "정산수익금 포함 기준", "accent-red" if val_tot_ret >= 0 else "accent-blue", kpi_value_class(val_tot_ret)),
+                ]
+            )
+
+            # 연도별 정산수익금 내역 아코디언 완벽 보존
+            if "정산수익금" in acc_df.columns and acc_df["정산수익금"].sum() > 0:
+                with st.expander(f"{acc} 연도별 정산수익금 내역 보기"):
+                    acc_df_settle = acc_df[acc_df["정산수익금"] > 0].copy()
+                    acc_df_settle["연도"] = acc_df_settle["날짜"].dt.year.astype(str) + "년"
+                    yearly_settle = acc_df_settle.groupby("연도")["정산수익금"].sum().reset_index()
+
+                    settle_html = '<div class="pb-table-wrap"><table class="pb-table"><thead><tr><th>정산 연도</th><th>정산수익금 합계</th></tr></thead><tbody>'
+                    for _, row in yearly_settle.iterrows():
+                        settle_html += f"<tr><td class='center'><b>{row['연도']}</b></td><td class='num-up'>{row['정산수익금']:,.0f}원</td></tr>"
+                    settle_html += f"<tr class='total-row'><td class='center'>총 정산수익금</td><td class='num-up'>{yearly_settle['정산수익금'].sum():,.0f}원</td></tr>"
+                    settle_html += "</tbody></table></div>"
+                    st.markdown(settle_html, unsafe_allow_html=True)
+        else:
+            sub_info = ""
+            if "올해납입액" in acc_df.columns:
+                sub_info = f"올해 납입액 {fmt_krw(float(latest.get('올해납입액', 0)))}"
+            elif show_stock_seq and "갯수" in acc_df.columns and int(latest.get("갯수", 0)) > 0:
+                sub_info = f"계좌 순번 {int(latest.get('갯수', 0))}"
+            else:
+                sub_info = f"최근 기준일 {dt_str}"
+
+            render_kpi_cards(
+                [
+                    ("현재 평가금액", fmt_krw(eval_amt), sub_info, "accent-navy", ""),
+                    ("투자 원금", fmt_krw(prin_amt), "실제 납입·투자 기준", "accent-gold", ""),
+                    ("평가 손익", fmt_signed_krw(profit), "현재 평가금액 - 원금", "accent-red" if profit >= 0 else "accent-blue", kpi_value_class(profit)),
+                    ("순 수익률", fmt_signed_pct(net_ret), "원금 대비 실제 수익률", "accent-red" if net_ret >= 0 else "accent-blue", kpi_value_class(net_ret)),
+                ]
+            )
+
+        # 추이 차트 (평가액 vs 원금 & 수익률 나란히)
+        valid_hist = acc_df.dropna(subset=["날짜"]).copy()
+        if len(valid_hist) >= 2:
+            line_color = "#94A3B8" if terminated else accent_color
+            ch1, ch2 = st.columns(2)
+
+            with ch1:
+                fig_amt = go.Figure()
+                fig_amt.add_trace(
+                    go.Scatter(
+                        x=valid_hist["날짜"],
+                        y=valid_hist[eval_col],
+                        mode="lines+markers",
+                        name="평가금액",
+                        line=dict(color=line_color, width=3),
+                        fill="tozeroy",
+                        fillcolor="rgba(15, 37, 55, 0.06)",
+                        hovertemplate="%{x|%Y-%m-%d}<br>평가금액: %{y:,.0f}원<extra></extra>",
+                    )
+                )
+                fig_amt.add_trace(
+                    go.Scatter(
+                        x=valid_hist["날짜"],
+                        y=valid_hist[prin_col],
+                        mode="lines",
+                        name="투자원금",
+                        line=dict(color="#94A3B8", width=2, dash="dot"),
+                        hovertemplate="%{x|%Y-%m-%d}<br>투자원금: %{y:,.0f}원<extra></extra>",
+                    )
+                )
+                fig_amt.update_layout(title=dict(text=f"{acc} 평가금액 · 원금 추이", font=dict(size=14, color="#0F2537")))
+                style_plotly_layout(fig_amt, height=320, y_title="금액(원)")
+                fig_amt.update_xaxes(tickformat="%y.%m")
+                st.plotly_chart(fig_amt, width="stretch")
+
+            with ch2:
+                ret_col = "원금대비수익률(%)" if (is_rap and "원금대비수익률(%)" in valid_hist.columns) else "순수익률(%)"
+                if ret_col not in valid_hist.columns:
+                    valid_hist[ret_col] = valid_hist.apply(
+                        lambda r: round(calc_net_return(r.get(eval_col, 0), r.get(prin_col, 0)), 2), axis=1
+                    )
+                fig_ret = go.Figure()
+                fig_ret.add_trace(
+                    go.Scatter(
+                        x=valid_hist["날짜"],
+                        y=valid_hist[ret_col],
+                        mode="lines+markers",
+                        name="수익률(%)",
+                        line=dict(color=line_color, width=3),
+                        hovertemplate="%{x|%Y-%m-%d}<br>수익률: %{y:+.2f}%<extra></extra>",
+                    )
+                )
+                fig_ret.add_hline(y=0, line_dash="dash", line_color="#CBD5E1", line_width=1)
+                fig_ret.update_layout(title=dict(text=f"{acc} 수익률 추이 (%)", font=dict(size=14, color="#0F2537")))
+                style_plotly_layout(fig_ret, height=320, y_title="수익률(%)", show_legend=False)
+                fig_ret.update_xaxes(tickformat="%y.%m")
+                st.plotly_chart(fig_ret, width="stretch")
+
+        with st.expander(f"{acc} 기간별 기록 상세 보기 ({len(acc_df)}건)"):
+            hist_cols = [c for c in ["날짜", prin_col, eval_col, "올해납입액", "정산수익금", "원금대비수익률(%)", "수익률(%)", "순수익률(%)", "비고"] if c in acc_df.columns]
+            hist_view = acc_df[hist_cols].sort_values("날짜", ascending=False).copy()
+            if "날짜" in hist_view.columns:
+                hist_view["날짜"] = hist_view["날짜"].dt.strftime("%Y-%m-%d")
+            st.dataframe(hist_view, width="stretch", hide_index=True)
+
+        st.markdown("<hr style='border: none; border-top: 1px solid #E2E8F0; margin: 18px 0 22px 0;'>", unsafe_allow_html=True)
+
+
+# ==========================================
+# 전체 데이터 로드
+# ==========================================
 df_rap = load_rap_data()
 df_pen = load_pension_sheet(PENSION_SHEET_GID, "연금저축")
 df_irp = load_pension_sheet(IRP_SHEET_GID, "IRP")
@@ -319,599 +1131,845 @@ df_fund = load_fund_data()
 df_isa = load_isa_data()
 rep_df = load_rep_data()
 
-if df_rap.empty and df_pen.empty and df_irp.empty and df_stock.empty and df_fund.empty and df_isa.empty:
-    st.error("🚨 데이터를 불러올 수 없습니다! 구글 시트 우측 상단 [공유] 버튼을 눌러 **'링크가 있는 모든 사용자(뷰어)'**로 다시 변경해 주세요!")
+all_loaded_dfs = [df_rap, df_pen, df_irp, df_stock, df_fund, df_isa]
+all_dates = [
+    d["날짜"].max()
+    for d in all_loaded_dfs
+    if not d.empty and "날짜" in d.columns and d["날짜"].notna().any()
+]
+global_latest_date = max(all_dates) if all_dates else pd.NaT
+latest_date_display = global_latest_date.strftime("%Y년 %m월 %d일") if pd.notna(global_latest_date) else "확인 중"
 
-st.markdown("---")
-market_data = get_market_indices()
-col_kr, col_us = st.columns(2)
-with col_kr:
-    st.markdown(f"#### 🇰🇷 국내 증시", unsafe_allow_html=True)
-    k1, k2 = st.columns(2)
-    k1.metric(label="코스피", value=f"{market_data['코스피'][0]:,.2f}", delta=f"{market_data['코스피'][1]:.2f}%")
-    k2.metric(label="코스닥", value=f"{market_data['코스닥'][0]:,.2f}", delta=f"{market_data['코스닥'][1]:.2f}%")
-with col_us:
-    st.markdown(f"#### 🇺🇸 미국 증시", unsafe_allow_html=True)
-    u1, u2 = st.columns(2)
-    u1.metric(label="S&P 500", value=f"{market_data['S&P 500'][0]:,.2f}", delta=f"{market_data['S&P 500'][1]:.2f}%")
-    u2.metric(label="나스닥", value=f"{market_data['나스닥'][0]:,.2f}", delta=f"{market_data['나스닥'][1]:.2f}%")
-st.markdown("---")
+latest_accounts_df = extract_latest_accounts(df_rap, df_isa, df_pen, df_irp, df_stock, df_fund)
+active_accounts_df = (
+    latest_accounts_df[~latest_accounts_df["해지여부"]].copy()
+    if not latest_accounts_df.empty
+    else pd.DataFrame()
+)
 
-tab_titles = ["🔍 VVIP 고객 포트폴리오 검색", "🏆 랩어카운트 평균수익률", "🏢 본사 대표계좌 운용성과"]
-tabs = st.tabs(tab_titles)
+total_aum = float(active_accounts_df["평가금액"].sum()) if not active_accounts_df.empty else 0.0
+total_aum_prin = float(active_accounts_df["투자원금"].sum()) if not active_accounts_df.empty else 0.0
+total_aum_profit = total_aum - total_aum_prin
+total_aum_ret = calc_net_return(total_aum, total_aum_prin)
+total_client_cnt = int(active_accounts_df["고객명"].nunique()) if not active_accounts_df.empty else 0
+total_active_acc_cnt = len(active_accounts_df)
 
+# ==========================================
+# 사이드바: 전문가 제어 패널
+# ==========================================
+with st.sidebar:
+    st.markdown(
+        """
+        <div style="padding: 6px 0 14px 0; border-bottom: 1px solid rgba(255,255,255,0.14); margin-bottom: 16px;">
+            <div style="font-size:11px; letter-spacing:2px; color:#DFC080; font-weight:700;">전담 관리자 메뉴</div>
+            <div style="font-size:20px; font-weight:800; color:#FFFFFF; margin-top:4px;">자산관리 제어 패널</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    mask_enabled = st.toggle("고객명 가림 모드 (브리핑용)", value=True, help="고객과 화면을 함께 볼 때 성함을 가려 표시합니다.")
+
+    if st.button("최신 자료 다시 불러오기"):
+        st.cache_data.clear()
+        st.rerun()
+
+    st.markdown("<div style='height:12px;'></div>", unsafe_allow_html=True)
+
+    st.markdown(
+        f"""
+        <div class="sidebar-stat">
+            <div class="sidebar-stat-label">총 관리 금융자산</div>
+            <div class="sidebar-stat-val">{fmt_krw(total_aum)}</div>
+        </div>
+        <div class="sidebar-stat">
+            <div class="sidebar-stat-label">전체 가중평균 수익률</div>
+            <div class="sidebar-stat-val" style="color:{'#FF8A80' if total_aum_ret >= 0 else '#82B1FF'} !important;">{fmt_signed_pct(total_aum_ret)}</div>
+        </div>
+        <div class="sidebar-stat">
+            <div class="sidebar-stat-label">관리 고객 / 운용 계좌</div>
+            <div class="sidebar-stat-val">{total_client_cnt}명 / {total_active_acc_cnt}계좌</div>
+        </div>
+        <div class="sidebar-stat">
+            <div class="sidebar-stat-label">최신 자료 기준일</div>
+            <div class="sidebar-stat-val" style="font-size:14.5px;">{latest_date_display}</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    st.markdown(
+        """
+        <div style="margin-top:18px; font-size:11.5px; color:#94A3B8; line-height:1.6;">
+            • 수익률 기준: 실제 원금 대비 순수익률<br>
+            • 해지 계좌는 총자산 합산에서 자동 제외<br>
+            • 구글 표 문서와 1분 단위로 자동 연동
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+# ==========================================
+# 상단 브랜드 헤더 & 증시 티커 바
+# ==========================================
+st.markdown(
+    f"""
+    <div class="pb-hero">
+        <div>
+            <div class="pb-hero-sub">전담 자산관리 종합 보고서</div>
+            <div class="pb-hero-title">프라이빗 종합 자산관리 현황판</div>
+            <div class="pb-hero-desc">랩어카운트 · ISA계좌 · 연금저축 · IRP · 주식계좌 · 펀드계좌 통합 분석 보고서</div>
+        </div>
+        <div class="pb-hero-badge">
+            <div class="pb-hero-badge-label">최신 자료 기준일</div>
+            <div class="pb-hero-badge-val">{latest_date_display}</div>
+        </div>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
+
+if all(d.empty for d in all_loaded_dfs):
+    st.error("구글 표 문서에서 자료를 불러오지 못했습니다. 문서 공유 설정을 '링크가 있는 모든 사용자'로 확인해 주세요.")
+
+market_list = get_market_indices()
+market_html = '<div class="market-grid">'
+for region, m_name, m_val, m_pct in market_list:
+    if m_pct > 0:
+        d_cls, arrow = "market-delta-up", "▲"
+    elif m_pct < 0:
+        d_cls, arrow = "market-delta-down", "▼"
+    else:
+        d_cls, arrow = "market-delta-flat", "-"
+    val_text = f"{m_val:,.2f}" if m_val > 0 else "조회 대기"
+    pct_text = f"{arrow} {abs(m_pct):.2f}%" if m_val > 0 else "-"
+    market_html += f"""
+    <div class="market-card">
+        <div>
+            <div class="market-region">{region} 주요 지수</div>
+            <div class="market-name">{m_name}</div>
+        </div>
+        <div>
+            <div class="market-val">{val_text}</div>
+            <div class="{d_cls}">{pct_text}</div>
+        </div>
+    </div>
+    """
+market_html += "</div>"
+st.markdown(market_html, unsafe_allow_html=True)
+
+# ==========================================
+# 메인 4개 전문 탭
+# ==========================================
+tabs = st.tabs(
+    [
+        "개별 고객 종합 브리핑",
+        "전체 고객 자산 총괄",
+        "랩어카운트 성과 분석",
+        "본사 대표계좌 운용성과",
+    ]
+)
+
+# ------------------------------------------
+# 탭 1: 개별 고객 종합 브리핑
+# ------------------------------------------
 with tabs[0]:
-    st.header("🔍 개별 고객 종합 포트폴리오 검색")
     all_clients = set()
-    for _df in [df_rap, df_pen, df_irp, df_stock, df_fund, df_isa]:
-        if not _df.empty and '고객명' in _df.columns:
+    for _df in all_loaded_dfs:
+        if not _df.empty and "고객명" in _df.columns:
             all_clients.update(_df["고객명"].dropna().unique())
     client_list = sorted(list(all_clients))
-    
-    selected_client = st.selectbox("👤 고객명 검색:", ["--- 고객을 선택하세요 ---"] + client_list)
-    
+
+    sel_col1, sel_col2 = st.columns([2.2, 1.8])
+    with sel_col1:
+        selected_client = st.selectbox(
+            "조회할 고객을 선택하세요",
+            ["--- 고객을 선택하세요 ---"] + client_list,
+            label_visibility="visible",
+        )
+
     if selected_client != "--- 고객을 선택하세요 ---":
         client = selected_client
-        safe_client_name = mask_name(client)
-        
-        c_rap = df_rap[df_rap["고객명"] == client].sort_values(by="날짜") if not df_rap.empty else pd.DataFrame()
-        c_pen = df_pen[df_pen["고객명"] == client].sort_values(by="날짜") if not df_pen.empty else pd.DataFrame()
-        c_irp = df_irp[df_irp["고객명"] == client].sort_values(by="날짜") if not df_irp.empty else pd.DataFrame()
-        c_stock = df_stock[df_stock["고객명"] == client].sort_values(by="날짜") if not df_stock.empty else pd.DataFrame()
-        c_fund = df_fund[df_fund["고객명"] == client].sort_values(by="날짜") if not df_fund.empty else pd.DataFrame()
-        c_isa = df_isa[df_isa["고객명"] == client].sort_values(by="날짜") if not df_isa.empty else pd.DataFrame()
-        
-        total_rap_asset, total_rap_prin = 0, 0
-        total_pen_asset, total_pen_prin, total_tax_paid = 0, 0, 0
-        total_irp_asset, total_irp_prin, total_irp_tax_paid = 0, 0, 0
-        total_stock_asset, total_stock_prin = 0, 0
-        total_fund_asset, total_fund_prin = 0, 0
-        total_isa_asset, total_isa_prin = 0, 0
-        
-        terminated_accounts = []
-        detailed_rows = []
-        
-        if not c_rap.empty:
-            for acc in c_rap['계좌명'].unique():
-                acc_df = c_rap[c_rap['계좌명'] == acc]
-                latest = acc_df.iloc[-1]
-                if str(latest.get('비고', '운용중')).strip() == '해지':
-                    terminated_accounts.append(acc)
-                else:
-                    eval_amt = latest.get('평가자산', 0)
-                    prin_amt = latest.get('투자원금', 0)
-                    total_rap_asset += eval_amt
-                    total_rap_prin += prin_amt
-                    ret = ((eval_amt - prin_amt) / prin_amt * 100) if prin_amt else 0
-                    detailed_rows.append({"구분": "🟦 랩", "계좌": acc, "원금": prin_amt, "평가액": eval_amt, "수익률": ret})
-                    
-        if not c_isa.empty:
-            for acc in c_isa['계좌명'].unique():
-                acc_df = c_isa[c_isa['계좌명'] == acc]
-                latest = acc_df.iloc[-1]
-                if str(latest.get('비고', '운용중')).strip() == '해지':
-                    terminated_accounts.append(acc)
-                else:
-                    eval_amt = latest.get('평가금액', 0)
-                    prin_amt = latest.get('투자원금', 0)
-                    total_isa_asset += eval_amt
-                    total_isa_prin += prin_amt
-                    ret = ((eval_amt - prin_amt) / prin_amt * 100) if prin_amt else 0
-                    detailed_rows.append({"구분": "🟪 ISA계좌", "계좌": acc, "원금": prin_amt, "평가액": eval_amt, "수익률": ret})
-                    
-        if not c_pen.empty:
-            for acc in c_pen['계좌명'].unique():
-                latest = c_pen[c_pen['계좌명'] == acc].iloc[-1]
-                eval_amt = latest.get('평가금액', 0)
-                prin_amt = latest.get('납입원금', 0)
-                ret = ((eval_amt - prin_amt) / prin_amt * 100) if prin_amt else 0
-                total_pen_asset += eval_amt
-                total_pen_prin += prin_amt
-                total_tax_paid += latest.get('올해납입액', 0)
-                detailed_rows.append({"구분": "🟩 연금저축", "계좌": acc, "원금": prin_amt, "평가액": eval_amt, "수익률": ret})
-                
-        if not c_irp.empty:
-            for acc in c_irp['계좌명'].unique():
-                latest = c_irp[c_irp['계좌명'] == acc].iloc[-1]
-                eval_amt = latest.get('평가금액', 0)
-                prin_amt = latest.get('납입원금', 0)
-                ret = ((eval_amt - prin_amt) / prin_amt * 100) if prin_amt else 0
-                total_irp_asset += eval_amt
-                total_irp_prin += prin_amt
-                total_irp_tax_paid += latest.get('올해납입액', 0)
-                detailed_rows.append({"구분": "🟩 IRP", "계좌": acc, "원금": prin_amt, "평가액": eval_amt, "수익률": ret})
-                
-        if not c_stock.empty:
-            for acc in c_stock['계좌명'].unique():
-                latest = c_stock[c_stock['계좌명'] == acc].iloc[-1]
-                eval_amt = latest.get('평가금액', 0)
-                prin_amt = latest.get('투자원금', 0)
-                ret = ((eval_amt - prin_amt) / prin_amt * 100) if prin_amt else 0
-                total_stock_asset += eval_amt
-                total_stock_prin += prin_amt
-                detailed_rows.append({"구분": "🟧 위탁(주식)", "계좌": acc, "원금": prin_amt, "평가액": eval_amt, "수익률": ret})
-                
-        if not c_fund.empty:
-            for acc in c_fund['계좌명'].unique():
-                acc_df = c_fund[c_fund['계좌명'] == acc]
-                latest = acc_df.iloc[-1]
-                if str(latest.get('비고', '운용중')).strip() == '해지':
-                    terminated_accounts.append(acc)
-                else:
-                    eval_amt = latest.get('평가금액', 0)
-                    prin_amt = latest.get('투자원금', 0)
-                    total_fund_asset += eval_amt
-                    total_fund_prin += prin_amt
-                    ret = ((eval_amt - prin_amt) / prin_amt * 100) if prin_amt else 0
-                    detailed_rows.append({"구분": "🟨 수익증권", "계좌": acc, "원금": prin_amt, "평가액": eval_amt, "수익률": ret})
-                
-        total_asset = total_rap_asset + total_isa_asset + total_pen_asset + total_irp_asset + total_stock_asset + total_fund_asset
-        total_prin = total_rap_prin + total_isa_prin + total_pen_prin + total_irp_prin + total_stock_prin + total_fund_prin
-        
-        st.markdown(f"## 👑 {safe_client_name} 고객님 종합 자산 브리핑")
-        
-        c_title1, c_title2 = st.columns([1, 1])
-        with c_title1:
-            st.markdown(f"### 💰 총 운용 금융자산: **<span style='color:#CD2E3A;'>{total_asset:,.0f}원</span>**", unsafe_allow_html=True)
-        with c_title2:
-            tax_limit = 9000000
-            total_tax_all = total_tax_paid + total_irp_tax_paid
-            progress = min(total_tax_all / tax_limit, 1.0)
-            st.markdown(f"**🛡️ 올해 연금/IRP 세액공제 납입: <span style='color:#1F77B4;'>{total_tax_all:,.0f}원</span> / 한도 900만 원**", unsafe_allow_html=True)
-            st.progress(progress)
-            
-        if terminated_accounts:
-            st.warning(f"🛑 해지된 계좌 내역이 존재하여 위 자산 합산에서는 제외되었습니다.")
-        st.markdown("---")
-        
-        col_chart, col_detail = st.columns([1, 1.3])
-        
-        pie_data = pd.DataFrame({
-            '자산 구분': ['투자자산(랩)', '절세자산(ISA)', '노후자산(연금저축)', '노후자산(IRP)', '위탁자산(주식)', '수익증권자산'],
-            '금액': [total_rap_asset, total_isa_asset, total_pen_asset, total_irp_asset, total_stock_asset, total_fund_asset]
-        })
-        pie_data = pie_data[pie_data['금액'] > 0]
-        
-        with col_chart:
-            if not pie_data.empty:
-                current_textposition = 'inside' if len(pie_data) == 1 else 'outside'
-                
-                fig_pie = px.pie(pie_data, values='금액', names='자산 구분', hole=0.5,
-                                 color='자산 구분', color_discrete_map={
-                                     '투자자산(랩)': '#1F77B4',
-                                     '절세자산(ISA)': '#9467BD',
-                                     '노후자산(연금저축)': '#2CA02C',
-                                     '노후자산(IRP)': '#98DF8A',
-                                     '위탁자산(주식)': '#FF7F0E',
-                                     '수익증권자산': '#E3B505'
-                                 })
-                fig_pie.update_traces(textposition=current_textposition, textinfo='label+percent', textfont_size=15, pull=[0.02]*len(pie_data))
-                fig_pie.update_layout(showlegend=False, margin=dict(t=40, b=40, l=40, r=40), height=400)
-                st.plotly_chart(fig_pie, use_container_width=True)
-                
-        with col_detail:
-            st.markdown("#### 📋 자산별 운용 세부 현황")
-            html_table = '''
-            <div style="padding-top: 15px;">
-            <table style="width: 100%; text-align: center; border-collapse: collapse; font-size: 16px; font-family: 'Malgun Gothic', sans-serif;">
-                <thead>
-                    <tr style="background-color: #f0f2f6; border-bottom: 2px solid #ccc;">
-                        <th style="padding: 12px; font-weight: bold; color: #333;">구분</th>
-                        <th style="padding: 12px; font-weight: bold; color: #333;">계좌명</th>
-                        <th style="padding: 12px; font-weight: bold; color: #333;">투자원금</th>
-                        <th style="padding: 12px; font-weight: bold; color: #333;">현재평가액</th>
-                        <th style="padding: 12px; font-weight: bold; color: #333;">수익률</th>
-                    </tr>
-                </thead>
-                <tbody>
-            '''
-            for r in detailed_rows:
-                html_table += f"<tr><td style='padding: 10px; border-bottom: 1px solid #eaeaea;'>{r['구분']}</td>"
-                html_table += f"<td style='padding: 10px; border-bottom: 1px solid #eaeaea;'>{r['계좌']}</td>"
-                html_table += f"<td style='padding: 10px; border-bottom: 1px solid #eaeaea;'>{r['원금']:,.0f}</td>"
-                html_table += f"<td style='padding: 10px; border-bottom: 1px solid #eaeaea;'>{r['평가액']:,.0f}</td>"
-                html_table += f"<td style='padding: 10px; border-bottom: 1px solid #eaeaea;'>{r['수익률']:.2f}%</td></tr>"
-            
-            tot_ret = ((total_asset - total_prin) / total_prin * 100) if total_prin else 0
-            html_table += f'''
-                <tr style="background-color: #e6f0ff; border-top: 2px solid #4a90e2; font-size: 18px;">
-                    <td colspan="2" style="padding: 15px; font-weight: bold; color: #000;">✨ 총 합계</td>
-                    <td style="padding: 15px; font-weight: bold; color: #000;">{total_prin:,.0f}</td>
-                    <td style="padding: 15px; font-weight: bold; color: #CD2E3A;">{total_asset:,.0f}</td>
-                    <td style="padding: 15px; font-weight: bold; color: #CD2E3A;">{tot_ret:.2f}%</td>
-                </tr>
-                </tbody>
-            </table>
+        display_name = mask_name(client, mask_enabled)
+
+        c_rap = df_rap[df_rap["고객명"] == client].sort_values("날짜") if not df_rap.empty else pd.DataFrame()
+        c_isa = df_isa[df_isa["고객명"] == client].sort_values("날짜") if not df_isa.empty else pd.DataFrame()
+        c_pen = df_pen[df_pen["고객명"] == client].sort_values("날짜") if not df_pen.empty else pd.DataFrame()
+        c_irp = df_irp[df_irp["고객명"] == client].sort_values("날짜") if not df_irp.empty else pd.DataFrame()
+        c_stock = df_stock[df_stock["고객명"] == client].sort_values("날짜") if not df_stock.empty else pd.DataFrame()
+        c_fund = df_fund[df_fund["고객명"] == client].sort_values("날짜") if not df_fund.empty else pd.DataFrame()
+
+        c_all_latest = (
+            latest_accounts_df[latest_accounts_df["고객명"] == client].copy()
+            if not latest_accounts_df.empty
+            else pd.DataFrame()
+        )
+        c_active = c_all_latest[~c_all_latest["해지여부"]].copy() if not c_all_latest.empty else pd.DataFrame()
+        c_terminated = c_all_latest[c_all_latest["해지여부"]].copy() if not c_all_latest.empty else pd.DataFrame()
+
+        total_asset = float(c_active["평가금액"].sum()) if not c_active.empty else 0.0
+        total_prin = float(c_active["투자원금"].sum()) if not c_active.empty else 0.0
+        total_profit = total_asset - total_prin
+        total_ret = calc_net_return(total_asset, total_prin)
+
+        pen_tax_paid = float(c_active[c_active["자산군"] == "연금저축"]["올해납입액"].sum()) if not c_active.empty else 0.0
+        irp_tax_paid = float(c_active[c_active["자산군"] == "IRP"]["올해납입액"].sum()) if not c_active.empty else 0.0
+        total_tax_all = pen_tax_paid + irp_tax_paid
+
+        with sel_col2:
+            active_cats = c_active["자산군"].unique().tolist() if not c_active.empty else []
+            badges_html = "".join(
+                f'<span class="cat-badge {CAT_BADGE_CLASS.get(cat, "cat-rap")}" style="margin-right:6px;">{cat}</span>'
+                for cat in active_cats
+            )
+            st.markdown(
+                f"""
+                <div style="padding-top:28px; text-align:right;">
+                    <span style="font-size:13px; color:#64748B; margin-right:8px;">보유 자산군 ({len(c_active)}계좌)</span>
+                    {badges_html if badges_html else '<span class="cat-badge cat-term">운용 계좌 없음</span>'}
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+
+        st.markdown(
+            f'<div class="pb-section-title">{html.escape(display_name)} 고객님 종합 자산 브리핑</div>',
+            unsafe_allow_html=True,
+        )
+
+        # 핵심 KPI 4종
+        render_kpi_cards(
+            [
+                ("총 운용 금융자산", fmt_krw(total_asset), f"운용 계좌 {len(c_active)}건 합계", "accent-navy", ""),
+                ("총 투자원금", fmt_krw(total_prin), "해지 계좌 제외 실납입 기준", "accent-gold", ""),
+                ("총 평가손익", fmt_signed_krw(total_profit), "총 평가자산 - 총 투자원금", "accent-red" if total_profit >= 0 else "accent-blue", kpi_value_class(total_profit)),
+                ("종합 수익률", fmt_signed_pct(total_ret), "가중평균 순수익률", "accent-red" if total_ret >= 0 else "accent-blue", kpi_value_class(total_ret)),
+            ]
+        )
+
+        # 세액공제 진단 카드
+        tax_limit = 9_000_000
+        tax_remain = max(tax_limit - total_tax_all, 0)
+        tax_ratio = min((total_tax_all / tax_limit) * 100.0, 100.0)
+        eligible_pen = min(pen_tax_paid, 6_000_000)
+        eligible_total = min(eligible_pen + irp_tax_paid, tax_limit)
+        est_refund_165 = eligible_total * 0.165
+        est_refund_132 = eligible_total * 0.132
+
+        st.markdown(
+            f"""
+            <div class="tax-box">
+                <div class="tax-header">
+                    <div class="tax-title">올해 연금저축 · IRP 세액공제 납입 진단 (합산 한도 900만 원)</div>
+                    <div class="tax-amount">{fmt_krw(total_tax_all)} / 9,000,000원 ({tax_ratio:.1f}%)</div>
+                </div>
+                <div class="tax-bar-bg">
+                    <div class="tax-bar-fill" style="width:{tax_ratio:.1f}%;"></div>
+                </div>
+                <div class="tax-meta">
+                    <span>연금저축 납입: <b>{fmt_krw(pen_tax_paid)}</b> · IRP 납입: <b>{fmt_krw(irp_tax_paid)}</b></span>
+                    <span>잔여 공제한도: <b style="color:#0F2537;">{fmt_krw(tax_remain)}</b> · 예상 환급액: <b>{fmt_krw(est_refund_132)} ~ {fmt_krw(est_refund_165)}</b> (13.2%~16.5%)</span>
+                </div>
             </div>
-            '''
-            st.markdown(html_table, unsafe_allow_html=True)
-            st.markdown("<br>", unsafe_allow_html=True)
-            
-        st.markdown("---")
-        
-        st.markdown("#### 📈 고객 총자산 성장 추이")
-        
-        def get_clean_history(df, eval_col, prin_col):
-            df_clean = df.dropna(subset=['날짜']).copy()
-            if df_clean.empty: return pd.DataFrame()
-            
-            if '비고' in df_clean.columns:
-                mask = df_clean['비고'].astype(str).str.strip() == '해지'
-                df_clean.loc[mask, eval_col] = 0
-                df_clean.loc[mask, prin_col] = 0
-            
-            p_eval = df_clean.pivot_table(index='날짜', columns='계좌명', values=eval_col, aggfunc='last').ffill().fillna(0)
-            p_prin = df_clean.pivot_table(index='날짜', columns='계좌명', values=prin_col, aggfunc='last').ffill().fillna(0)
-            
-            res = pd.DataFrame({
-                '날짜': p_eval.index,
-                f'{eval_col}_sum': p_eval.sum(axis=1).values,
-                f'{prin_col}_sum': p_prin.sum(axis=1).values
-            })
-            return res
+            """,
+            unsafe_allow_html=True,
+        )
+
+        if not c_terminated.empty:
+            term_names = ", ".join(c_terminated["계좌명"].astype(str).tolist())
+            st.warning(f"해지된 계좌({term_names})는 위 총자산 합산에서 자동으로 제외되었습니다.")
+
+        # 자산 배분 차트 + 세부 운용 현황표
+        col_chart, col_detail = st.columns([1.0, 1.45])
+
+        with col_chart:
+            st.markdown('<div class="pb-section-title">포트폴리오 자산 배분</div>', unsafe_allow_html=True)
+            if not c_active.empty:
+                pie_df = (
+                    c_active.groupby("자산군", as_index=False)["평가금액"]
+                    .sum()
+                    .query("평가금액 > 0")
+                    .sort_values("평가금액", ascending=False)
+                )
+                if not pie_df.empty:
+                    fig_pie = px.pie(
+                        pie_df,
+                        values="평가금액",
+                        names="자산군",
+                        hole=0.58,
+                        color="자산군",
+                        color_discrete_map=ASSET_COLORS,
+                    )
+                    fig_pie.update_traces(
+                        textposition="inside" if len(pie_df) == 1 else "outside",
+                        textinfo="label+percent",
+                        textfont_size=13,
+                        hovertemplate="<b>%{label}</b><br>평가금액: %{value:,.0f}원<br>비중: %{percent}<extra></extra>",
+                    )
+                    fig_pie.update_layout(
+                        showlegend=False,
+                        height=380,
+                        paper_bgcolor="#FFFFFF",
+                        margin=dict(t=28, b=28, l=28, r=28),
+                        annotations=[
+                            dict(
+                                text=f"<span style='font-size:12px;color:#64748B;'>총 평가자산</span><br><b>{total_asset/10000:,.0f}만 원</b>",
+                                x=0.5,
+                                y=0.5,
+                                font_size=15,
+                                showarrow=False,
+                            )
+                        ],
+                    )
+                    st.plotly_chart(fig_pie, width="stretch")
+                else:
+                    st.info("표시할 평가자산이 없습니다.")
+            else:
+                st.info("운용 중인 계좌가 없습니다.")
+
+        with col_detail:
+            st.markdown('<div class="pb-section-title">자산별 세부 운용 현황</div>', unsafe_allow_html=True)
+            if not c_active.empty:
+                table_html = """
+                <div class="pb-table-wrap">
+                <table class="pb-table">
+                    <thead>
+                        <tr>
+                            <th>구분</th>
+                            <th>계좌명</th>
+                            <th>투자원금</th>
+                            <th>현재평가액</th>
+                            <th>평가손익</th>
+                            <th>수익률</th>
+                            <th>비중</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                """
+                for _, r in c_active.sort_values("평가금액", ascending=False).iterrows():
+                    cat = str(r["자산군"])
+                    b_cls = CAT_BADGE_CLASS.get(cat, "cat-rap")
+                    d_cls = delta_class(r["평가손익"])
+                    weight = (r["평가금액"] / total_asset * 100.0) if total_asset > 0 else 0.0
+                    table_html += f"""
+                    <tr>
+                        <td class="center"><span class="cat-badge {b_cls}">{html.escape(cat)}</span></td>
+                        <td class="left"><b>{html.escape(str(r['계좌명']))}</b></td>
+                        <td>{r['투자원금']:,.0f}원</td>
+                        <td><b>{r['평가금액']:,.0f}원</b></td>
+                        <td class="{d_cls}">{fmt_signed_krw(r['평가손익'])}</td>
+                        <td class="{d_cls}">{fmt_signed_pct(r['수익률(%)'])}</td>
+                        <td>{weight:.1f}%</td>
+                    </tr>
+                    """
+                tot_cls = delta_class(total_profit)
+                table_html += f"""
+                    <tr class="total-row">
+                        <td colspan="2" class="center">총 합계</td>
+                        <td>{total_prin:,.0f}원</td>
+                        <td>{total_asset:,.0f}원</td>
+                        <td class="{tot_cls}">{fmt_signed_krw(total_profit)}</td>
+                        <td class="{tot_cls}">{fmt_signed_pct(total_ret)}</td>
+                        <td>100.0%</td>
+                    </tr>
+                    </tbody>
+                </table>
+                </div>
+                """
+                st.markdown(table_html, unsafe_allow_html=True)
+            else:
+                st.info("세부 운용 현황이 없습니다.")
+
+        st.markdown("<div style='height:18px;'></div>", unsafe_allow_html=True)
+
+        # 고객 총자산 성장 추이 (평가액 vs 투자원금)
+        tr_head1, tr_head2 = st.columns([2.5, 1])
+        with tr_head1:
+            st.markdown('<div class="pb-section-title">총자산 성장 추이 (평가금액 vs 투자원금)</div>', unsafe_allow_html=True)
+        with tr_head2:
+            period_opt = st.radio(
+                "조회 기간",
+                ["전체", "최근 6개월", "최근 3개월"],
+                horizontal=True,
+                label_visibility="collapsed",
+            )
 
         dfs_to_merge = []
-        if not c_rap.empty:
-            rap_hist = get_clean_history(c_rap, '평가자산', '투자원금')
-            if not rap_hist.empty:
-                rap_hist.rename(columns={'평가자산_sum': '랩_평가', '투자원금_sum': '랩_원금'}, inplace=True)
-                dfs_to_merge.append(rap_hist)
-                
-        if not c_isa.empty:
-            isa_hist = get_clean_history(c_isa, '평가금액', '투자원금')
-            if not isa_hist.empty:
-                isa_hist.rename(columns={'평가금액_sum': 'ISA_평가', '투자원금_sum': 'ISA_원금'}, inplace=True)
-                dfs_to_merge.append(isa_hist)
-                
-        if not c_pen.empty:
-            pen_hist = get_clean_history(c_pen, '평가금액', '납입원금')
-            if not pen_hist.empty:
-                pen_hist.rename(columns={'평가금액_sum': '연금저축_평가', '납입원금_sum': '연금저축_원금'}, inplace=True)
-                dfs_to_merge.append(pen_hist)
-                
-        if not c_irp.empty:
-            irp_hist = get_clean_history(c_irp, '평가금액', '납입원금')
-            if not irp_hist.empty:
-                irp_hist.rename(columns={'평가금액_sum': 'IRP_평가', '납입원금_sum': 'IRP_원금'}, inplace=True)
-                dfs_to_merge.append(irp_hist)
-                
-        if not c_stock.empty:
-            stock_hist = get_clean_history(c_stock, '평가금액', '투자원금')
-            if not stock_hist.empty:
-                stock_hist.rename(columns={'평가금액_sum': '주식_평가', '투자원금_sum': '주식_원금'}, inplace=True)
-                dfs_to_merge.append(stock_hist)
-                
-        if not c_fund.empty:
-            fund_hist = get_clean_history(c_fund, '평가금액', '투자원금')
-            if not fund_hist.empty:
-                fund_hist.rename(columns={'평가금액_sum': '수익증권_평가', '투자원금_sum': '수익증권_원금'}, inplace=True)
-                dfs_to_merge.append(fund_hist)
-            
-        if dfs_to_merge:
-            merged = reduce(lambda left, right: pd.merge(left, right, on=['날짜'], how='outer'), dfs_to_merge)
-            merged = merged.sort_values('날짜').ffill().fillna(0)
-            
-            eval_cols = [c for c in merged.columns if '_평가' in c]
-            prin_cols = [c for c in merged.columns if '_원금' in c]
-            
-            merged['총자산_평가'] = merged[eval_cols].sum(axis=1)
-            merged['총자산_원금'] = merged[prin_cols].sum(axis=1)
-            
-            merged['수익률(%)'] = 0.0
-            mask = merged['총자산_원금'] > 0
-            merged.loc[mask, '수익률(%)'] = ((merged.loc[mask, '총자산_평가'] - merged.loc[mask, '총자산_원금']) / merged.loc[mask, '총자산_원금']) * 100
-            
-            fig_trend = px.area(merged, x='날짜', y='총자산_평가', title="날짜별 금융자산 합산 우상향 지표", color_discrete_sequence=['#CD2E3A'])
-            fig_trend.update_traces(
-                mode='lines+markers', 
-                marker=dict(size=6),
-                hovertemplate="<b><span style='font-size:18px;'>%{x|%Y년 %m월 %d일}</span></b><br><br>" +
-                              "<b><span style='font-size:22px;'>💰 총 평가금액: %{y:,.0f}원</span></b><br>" +
-                              "<b><span style='font-size:22px; color:#1F77B4;'>📈 총 수익률: %{customdata[0]:.2f}%</span></b><extra></extra>",
-                customdata=merged[['수익률(%)']]
-            )
-            fig_trend.update_layout(hoverlabel=dict(font=dict(size=18)))
-            fig_trend.update_xaxes(tickformat="%y년 %m월", dtick="M1") 
-            fig_trend.update_yaxes(title="총자산")
-            st.plotly_chart(fig_trend, use_container_width=True)
-        else:
-            st.info("자산 성장 추이를 그릴 과거 날짜 데이터가 부족합니다.")
-
-        st.markdown("---")
-        
-        sub_tabs = st.tabs([
-            "📈 랩어카운트 상세",
-            "💎 ISA계좌 상세",
-            "🛡️ 연금저축 상세",
-            "🏦 IRP 상세",
-            "📊 위탁계좌(주식) 상세",
-            "🧺 수익증권계좌 상세"
-        ])
-        
-        with sub_tabs[0]:
-            if not c_rap.empty:
-                for acc in c_rap['계좌명'].unique():
-                    acc_df = c_rap[c_rap['계좌명'] == acc].copy()
-                    latest = acc_df.iloc[-1]
-                    status = str(latest.get('비고', '운용중')).strip()
-                    
-                    if status == '해지':
-                        st.markdown(f"#### 🛑 [{acc}] <span style='color:red; font-size:16px;'>(해지)</span>", unsafe_allow_html=True)
-                    else:
-                        st.markdown(f"#### 📊 [{acc}]")
-                        
-                    c1, c2, c3, c4 = st.columns(4)
-                    c1.metric("평가자산", f"{latest.get('평가자산', 0):,.0f}원")
-                    c2.metric("투자원금", f"{latest.get('투자원금', 0):,.0f}원")
-                    
-                    val_tot_ret = latest.get('수익률(%)', 0)
-                    val_prin_ret = latest.get('원금대비수익률(%)', val_tot_ret) 
-                    c3.metric("원금대비 수익률", f"{val_prin_ret}%")
-                    c4.metric("총 수익률", f"{val_tot_ret}%")
-                    
-                    # 💡 피드백 반영: 잃어버렸던 '정산수익금' 아코디언(화살표) 메뉴 완벽 복구!
-                    if '정산수익금' in acc_df.columns and acc_df['정산수익금'].sum() > 0:
-                        with st.expander(f"💵 {acc} 연도별 정산수익금 내역 보기"):
-                            acc_df_settle = acc_df[acc_df['정산수익금'] > 0].copy()
-                            acc_df_settle['연도'] = acc_df_settle['날짜'].dt.year.astype(str) + "년"
-                            yearly_settle = acc_df_settle.groupby('연도')['정산수익금'].sum().reset_index()
-                            
-                            settle_html = "<table style='width: 100%; text-align: center; border-collapse: collapse; font-size: 16px;'>"
-                            settle_html += "<tr style='background-color: #f0f2f6; border-bottom: 2px solid #ccc;'><th>정산 연도</th><th>정산수익금 합계</th></tr>"
-                            for _, row in yearly_settle.iterrows():
-                                settle_html += f"<tr><td style='padding: 10px; border-bottom: 1px solid #eaeaea;'>{row['연도']}</td><td style='padding: 10px; border-bottom: 1px solid #eaeaea; color: #CD2E3A; font-weight: bold;'>{row['정산수익금']:,.0f}원</td></tr>"
-                            settle_html += "</table><br>"
-                            st.markdown(settle_html, unsafe_allow_html=True)
-                    
-                    if "원금대비수익률(%)" in acc_df.columns:
-                        color = '#888888' if status == '해지' else '#FF7F0E'
-                        fig1 = px.line(acc_df, x="날짜", y="원금대비수익률(%)", markers=True, title=f"🟠 {acc} 수익률 추이")
-                        fig1.update_traces(line=dict(width=3, color=color))
-                        fig1.update_xaxes(tickformat="%y년 %m월", dtick="M1")
-                        st.plotly_chart(fig1, use_container_width=True)
-                    st.markdown("<hr style='border: 1px dashed #ddd;'>", unsafe_allow_html=True)
-            else: st.info("내역이 없습니다.")
-            
-        with sub_tabs[1]:
-            if not c_isa.empty:
-                for acc in c_isa['계좌명'].unique():
-                    acc_df = c_isa[c_isa['계좌명'] == acc].copy()
-                    latest = acc_df.iloc[-1]
-                    status = str(latest.get('비고', '운용중')).strip()
-                    
-                    if status == '해지':
-                        st.markdown(f"#### 🛑 [{acc}] <span style='color:red; font-size:16px;'>(해지)</span>", unsafe_allow_html=True)
-                    else:
-                        st.markdown(f"#### 💎 [{acc}]")
-                        
-                    c1, c2, c3 = st.columns(3)
-                    c1.metric("평가금액", f"{latest.get('평가금액', 0):,.0f}원")
-                    c2.metric("투자원금", f"{latest.get('투자원금', 0):,.0f}원")
-                    c3.metric("총 수익률(%)", f"{latest.get('수익률(%)', 0)}%")
-                    
-                    if "수익률(%)" in acc_df.columns:
-                        color = '#888888' if status == '해지' else '#9467BD'
-                        fig_isa = px.line(acc_df, x="날짜", y="수익률(%)", markers=True, title=f"🟣 {acc} 총 수익률 추이")
-                        fig_isa.update_traces(line=dict(width=3, color=color))
-                        fig_isa.update_xaxes(tickformat="%y년 %m월", dtick="M1")
-                        st.plotly_chart(fig_isa, use_container_width=True)
-                        
-                    st.markdown("<hr style='border: 1px dashed #ddd;'>", unsafe_allow_html=True)
-            else: st.info("ISA계좌 내역이 없습니다.")
-                
-        with sub_tabs[2]:
-            if not c_pen.empty:
-                for acc in c_pen['계좌명'].unique():
-                    acc_df = c_pen[c_pen['계좌명'] == acc]
-                    latest = acc_df.iloc[-1]
-                    st.markdown(f"#### 🛡️ [{acc}]")
-                    c1, c2, c3 = st.columns(3)
-                    c1.metric("평가금액", f"{latest.get('평가금액', 0):,.0f}원")
-                    c2.metric("납입원금", f"{latest.get('납입원금', 0):,.0f}원")
-                    c3.metric("총 수익률(%)", f"{latest.get('수익률(%)', 0)}%")
-                    
-                    if "수익률(%)" in acc_df.columns:
-                        fig2 = px.line(acc_df, x="날짜", y="수익률(%)", markers=True, title=f"🟢 {acc} 총 수익률 추이")
-                        fig2.update_traces(line=dict(width=3, color='#2CA02C'))
-                        fig2.update_xaxes(tickformat="%y년 %m월", dtick="M1")
-                        st.plotly_chart(fig2, use_container_width=True)
-                        
-                    st.markdown("<hr style='border: 1px dashed #ddd;'>", unsafe_allow_html=True)
-            else: st.info("연금저축 내역이 없습니다.")
-            
-        with sub_tabs[3]:
-            if not c_irp.empty:
-                for acc in c_irp['계좌명'].unique():
-                    acc_df = c_irp[c_irp['계좌명'] == acc]
-                    latest = acc_df.iloc[-1]
-                    st.markdown(f"#### 🏦 [{acc}]")
-                    c1, c2, c3 = st.columns(3)
-                    c1.metric("평가금액", f"{latest.get('평가금액', 0):,.0f}원")
-                    c2.metric("납입원금", f"{latest.get('납입원금', 0):,.0f}원")
-                    c3.metric("총 수익률(%)", f"{latest.get('수익률(%)', 0)}%")
-                    
-                    if "수익률(%)" in acc_df.columns:
-                        fig_irp = px.line(acc_df, x="날짜", y="수익률(%)", markers=True, title=f"🟢 {acc} 총 수익률 추이")
-                        fig_irp.update_traces(line=dict(width=3, color='#2CA02C'))
-                        fig_irp.update_xaxes(tickformat="%y년 %m월", dtick="M1")
-                        st.plotly_chart(fig_irp, use_container_width=True)
-                        
-                    st.markdown("<hr style='border: 1px dashed #ddd;'>", unsafe_allow_html=True)
-            else: st.info("IRP 내역이 없습니다.")
-            
-        with sub_tabs[4]:
-            if not c_stock.empty:
-                for acc in c_stock['계좌명'].unique():
-                    acc_df = c_stock[c_stock['계좌명'] == acc]
-                    latest = acc_df.iloc[-1]
-                    st.markdown(f"#### 📈 [{acc}]")
-                    
-                    c1, c2, c3 = st.columns(3)
-                    c1.metric("평가금액", f"{latest.get('평가금액', 0):,.0f}원")
-                    c2.metric("투자원금", f"{latest.get('투자원금', 0):,.0f}원")
-                    c3.metric("총 수익률(%)", f"{latest.get('수익률(%)', 0)}%")
-                    
-                    if '갯수' in acc_df.columns:
-                        cnt = int(latest.get('갯수', 0))
-                        if cnt > 0:
-                            st.caption(f"📌 계좌 순번: {cnt}")
-                            
-                    if "수익률(%)" in acc_df.columns:
-                        fig3 = px.line(acc_df, x="날짜", y="수익률(%)", markers=True, title=f"🔵 {acc} 총 수익률 추이")
-                        fig3.update_traces(line=dict(width=3, color='#1F77B4'))
-                        fig3.update_xaxes(tickformat="%y년 %m월", dtick="M1")
-                        st.plotly_chart(fig3, use_container_width=True)
-                        
-                    st.markdown("<hr style='border: 1px dashed #ddd;'>", unsafe_allow_html=True)
-            else: st.info("위탁계좌 내역이 없습니다.")
-            
-        with sub_tabs[5]:
-            if not c_fund.empty:
-                for acc in c_fund['계좌명'].unique():
-                    acc_df = c_fund[c_fund['계좌명'] == acc].copy()
-                    latest = acc_df.iloc[-1]
-                    status = str(latest.get('비고', '운용중')).strip()
-                    
-                    if status == '해지':
-                        st.markdown(f"#### 🛑 [{acc}] <span style='color:red; font-size:16px;'>(해지)</span>", unsafe_allow_html=True)
-                    else:
-                        st.markdown(f"#### 🧺 [{acc}]")
-                        
-                    c1, c2, c3 = st.columns(3)
-                    c1.metric("평가금액", f"{latest.get('평가금액', 0):,.0f}원")
-                    c2.metric("투자원금", f"{latest.get('투자원금', 0):,.0f}원")
-                    c3.metric("총 수익률(%)", f"{latest.get('수익률(%)', 0)}%")
-                    
-                    if "수익률(%)" in acc_df.columns:
-                        color = '#888888' if status == '해지' else '#E3B505'
-                        fig_fund = px.line(acc_df, x="날짜", y="수익률(%)", markers=True, title=f"🟡 {acc} 총 수익률 추이")
-                        fig_fund.update_traces(line=dict(width=3, color=color))
-                        fig_fund.update_xaxes(tickformat="%y년 %m월", dtick="M1")
-                        st.plotly_chart(fig_fund, use_container_width=True)
-                        
-                    st.markdown("<hr style='border: 1px dashed #ddd;'>", unsafe_allow_html=True)
-            else: st.info("수익증권계좌 내역이 없습니다.")
-    else:
-        st.info("👆 위 검색창을 클릭하여 조회할 고객을 선택해 주세요.")
-
-# ==========================================
-# 2️⃣ 두 번째 탭: 랩어카운트 평균수익률
-# ==========================================
-with tabs[1]:
-    st.header("🏆 가입 연도 및 투자 종류별 평균 수익률")
-    if not df_rap.empty:
-        if '수익률(%)' in df_rap.columns:
-            active_df = df_rap[df_rap['비고'] != '해지'].copy() if '비고' in df_rap.columns else df_rap.copy()
-            if not active_df.empty:
-                if '투자시작일' in active_df.columns:
-                    latest_df = active_df.sort_values('날짜').groupby(['고객명', '계좌명']).tail(1).copy()
-                    latest_df['가입연도'] = latest_df['투자시작일'].astype(str).str.strip().str[:4] + "년"
-                    cols_to_mean = [c for c in ['원금대비수익률(%)', '수익률(%)'] if c in latest_df.columns]
-                    yearly_avg = latest_df.groupby(['가입연도', '계좌명'])[cols_to_mean].mean().reset_index().round(2)
-                    
-                    st.markdown("<br>", unsafe_allow_html=True)
-                    
-                    fig_bar = px.bar(
-                        yearly_avg, 
-                        x='가입연도', 
-                        y='수익률(%)', 
-                        color='계좌명', 
-                        barmode='group',
-                        text='수익률(%)',
-                        color_discrete_map={'미국투자': '#1F77B4', '국내투자': '#FF7F0E'},
-                        title="📊 연도별 랩어카운트 평균 수익률 시각화"
-                    )
-                    fig_bar.update_traces(texttemplate='%{text}%', textposition='outside')
-                    fig_bar.update_layout(height=450, hoverlabel=dict(font_size=16), yaxis_title="평균 수익률(%)")
-                    st.plotly_chart(fig_bar, use_container_width=True)
-                    
-                    st.markdown("<hr style='border: 1px dashed #ddd;'>", unsafe_allow_html=True)
-                    st.markdown("#### 📌 상세 수익률 현황 (미국 vs 국내)")
-                    
-                    us_df = yearly_avg[yearly_avg['계좌명'].str.contains('미국')].copy()
-                    kr_df = yearly_avg[yearly_avg['계좌명'].str.contains('국내')].copy()
-                    
-                    col_us, col_kr = st.columns(2)
-                    
-                    with col_us:
-                        st.markdown("##### 🇺🇸 미국투자 평균 수익률")
-                        if not us_df.empty:
-                            us_html = "<table style='width: 100%; text-align: center; border-collapse: collapse; font-size: 16px;'>"
-                            us_html += "<tr style='background-color: #e6f2ff; border-bottom: 2px solid #1F77B4;'><th>가입연도</th><th>원금대비수익률</th><th>총 수익률</th></tr>"
-                            for _, row in us_df.iterrows():
-                                val1 = row.get('원금대비수익률(%)', row['수익률(%)'])
-                                val2 = row['수익률(%)']
-                                us_html += f"<tr><td style='padding: 12px; border-bottom: 1px solid #ddd;'><b>{row['가입연도']}</b></td><td style='padding: 12px; border-bottom: 1px solid #ddd; color: #CD2E3A;'>{val1:.2f}%</td><td style='padding: 12px; border-bottom: 1px solid #ddd; color: #CD2E3A; font-weight: bold; font-size: 18px;'>{val2:.2f}%</td></tr>"
-                            us_html += "</table>"
-                            st.markdown(us_html, unsafe_allow_html=True)
-                        else:
-                            st.info("미국투자 데이터가 없습니다.")
-                            
-                    with col_kr:
-                        st.markdown("##### 🇰🇷 국내투자 평균 수익률")
-                        if not kr_df.empty:
-                            kr_html = "<table style='width: 100%; text-align: center; border-collapse: collapse; font-size: 16px;'>"
-                            kr_html += "<tr style='background-color: #fff0e6; border-bottom: 2px solid #FF7F0E;'><th>가입연도</th><th>원금대비수익률</th><th>총 수익률</th></tr>"
-                            for _, row in kr_df.iterrows():
-                                val1 = row.get('원금대비수익률(%)', row['수익률(%)'])
-                                val2 = row['수익률(%)']
-                                kr_html += f"<tr><td style='padding: 12px; border-bottom: 1px solid #ddd;'><b>{row['가입연도']}</b></td><td style='padding: 12px; border-bottom: 1px solid #ddd; color: #CD2E3A;'>{val1:.2f}%</td><td style='padding: 12px; border-bottom: 1px solid #ddd; color: #CD2E3A; font-weight: bold; font-size: 18px;'>{val2:.2f}%</td></tr>"
-                            kr_html += "</table>"
-                            st.markdown(kr_html, unsafe_allow_html=True)
-                        else:
-                            st.info("국내투자 데이터가 없습니다.")
-
-                else:
-                    st.warning("투자시작일 데이터가 필요합니다.")
-            else:
-                st.info("현재 운용중인 데이터가 없습니다.")
-        else:
-            st.warning("데이터에 '수익률(%)' 열이 없습니다.")
-    else:
-        st.info("현재 분석 가능한 랩어카운트 데이터가 없습니다.")
-
-# ==========================================
-# 3️⃣ 세 번째 탭: 본사 대표계좌 운용성과
-# ==========================================
-with tabs[2]:
-    st.header("🏢 본사 대표계좌 운용성과")
-    if not rep_df.empty and '기준일' in rep_df.columns:
-        clean_rep_df = rep_df.dropna(subset=['기준일']).copy()
-        
-        if not clean_rep_df.empty:
-            latest_date = clean_rep_df['기준일'].max()
-            latest_date_str = latest_date.strftime('%Y년 %m월 %d일') if isinstance(latest_date, pd.Timestamp) else str(latest_date)
-            st.markdown(f"#### 📅 최근 업데이트 기준일: **{latest_date_str}**")
-            
-            latest_df = clean_rep_df[clean_rep_df['기준일'] == latest_date].copy()
-            display_df = latest_df.copy()
-            display_df['기준일'] = display_df['기준일'].dt.strftime('%Y-%m-%d') if pd.api.types.is_datetime64_any_dtype(display_df['기준일']) else display_df['기준일']
-            
-            dynamic_table_height = (len(display_df) * 36) + 42 
-            st.dataframe(display_df, use_container_width=True, height=dynamic_table_height)
-            
-            st.markdown("<br>", unsafe_allow_html=True)
-            
-            st.markdown("#### 📈 과거부터 현재까지 1Y 수익률 추이")
-            
-            if len(clean_rep_df['기준일'].unique()) > 1:
-                trend_df = clean_rep_df.dropna(subset=['1Y']).sort_values('기준일')
-                
-                fig_trend = px.line(trend_df, x='기준일', y='1Y', color='상품명', markers=True)
-                fig_trend.update_xaxes(title=None, tickformat="%y년 %m월 %d일")
-                fig_trend.update_yaxes(title="1Y 수익률(%)")
-                
-                fig_trend.update_traces(
-                    line=dict(width=4), 
-                    hovertemplate="<b><span style='font-size:16px;'>%{x|%Y년 %m월 %d일}</span></b><br>" +
-                                  "<b><span style='font-size:20px; color:#1F77B4;'>수익률: %{y:.2f}%</span></b><extra></extra>"
+        hist_sources = [
+            (c_rap, "평가자산", "투자원금", "랩"),
+            (c_isa, "평가금액", "투자원금", "ISA"),
+            (c_pen, "평가금액", "납입원금", "연금저축"),
+            (c_irp, "평가금액", "납입원금", "IRP"),
+            (c_stock, "평가금액", "투자원금", "주식"),
+            (c_fund, "평가금액", "투자원금", "펀드"),
+        ]
+        for sub_df, e_col, p_col, prefix in hist_sources:
+            h_df = get_clean_history(sub_df, e_col, p_col)
+            if not h_df.empty:
+                h_df.rename(
+                    columns={f"{e_col}_sum": f"{prefix}_평가", f"{p_col}_sum": f"{prefix}_원금"},
+                    inplace=True,
                 )
-                
-                fig_trend.update_layout(height=900, hoverlabel=dict(font=dict(size=18)))
-                st.plotly_chart(fig_trend, use_container_width=True)
+                dfs_to_merge.append(h_df)
+
+        if dfs_to_merge:
+            merged = reduce(lambda l, r: pd.merge(l, r, on=["날짜"], how="outer"), dfs_to_merge)
+            merged = merged.sort_values("날짜").ffill().fillna(0)
+
+            eval_cols = [c for c in merged.columns if "_평가" in c]
+            prin_cols = [c for c in merged.columns if "_원금" in c]
+            merged["총자산_평가"] = merged[eval_cols].sum(axis=1)
+            merged["총자산_원금"] = merged[prin_cols].sum(axis=1)
+            merged["평가손익"] = merged["총자산_평가"] - merged["총자산_원금"]
+            merged["수익률(%)"] = merged.apply(
+                lambda r: calc_net_return(r["총자산_평가"], r["총자산_원금"]), axis=1
+            )
+
+            max_dt = merged["날짜"].max()
+            if period_opt == "최근 6개월":
+                merged_view = merged[merged["날짜"] >= (max_dt - pd.DateOffset(months=6))]
+            elif period_opt == "최근 3개월":
+                merged_view = merged[merged["날짜"] >= (max_dt - pd.DateOffset(months=3))]
             else:
-                st.info("💡 과거 데이터가 앞으로 더 누적되면 여기에 시계열 추이 선 그래프가 화려하게 나타납니다.")
+                merged_view = merged
+
+            fig_trend = go.Figure()
+            fig_trend.add_trace(
+                go.Scatter(
+                    x=merged_view["날짜"],
+                    y=merged_view["총자산_평가"],
+                    mode="lines+markers",
+                    name="총 평가금액",
+                    line=dict(color="#0F2537", width=3),
+                    marker=dict(size=6, color="#C5A059", line=dict(color="#0F2537", width=1.5)),
+                    fill="tozeroy",
+                    fillcolor="rgba(15, 37, 55, 0.08)",
+                    customdata=merged_view[["총자산_원금", "평가손익", "수익률(%)"]],
+                    hovertemplate=(
+                        "<b>%{x|%Y년 %m월 %d일}</b><br>"
+                        "총 평가금액: <b>%{y:,.0f}원</b><br>"
+                        "총 투자원금: %{customdata[0]:,.0f}원<br>"
+                        "평가손익: %{customdata[1]:+,.0f}원 (%{customdata[2]:+.2f}%)<extra></extra>"
+                    ),
+                )
+            )
+            fig_trend.add_trace(
+                go.Scatter(
+                    x=merged_view["날짜"],
+                    y=merged_view["총자산_원금"],
+                    mode="lines",
+                    name="총 투자원금",
+                    line=dict(color="#94A3B8", width=2, dash="dash"),
+                    hoverinfo="skip",
+                )
+            )
+            style_plotly_layout(fig_trend, height=390, y_title="금액 (원)")
+            fig_trend.update_xaxes(tickformat="%y년 %m월")
+            st.plotly_chart(fig_trend, width="stretch")
         else:
-            st.info("데이터를 불러오는 중이거나 아직 입력되지 않았습니다.")
+            st.info("자산 성장 추이를 그릴 과거 날짜 기록이 아직 충분하지 않습니다.")
+
+        st.markdown("<div style='height:12px;'></div>", unsafe_allow_html=True)
+        st.markdown('<div class="pb-section-title">계좌별 세부 운용 내역</div>', unsafe_allow_html=True)
+
+        sub_tabs = st.tabs(
+            [
+                "랩어카운트 상세",
+                "ISA계좌 상세",
+                "연금저축 상세",
+                "IRP 상세",
+                "주식계좌 상세",
+                "펀드계좌 상세",
+            ]
+        )
+
+        with sub_tabs[0]:
+            render_account_detail_section(
+                c_rap, "랩어카운트", "평가자산", "투자원금", "#164E87", "랩어카운트 보유 내역이 없습니다.", is_rap=True
+            )
+        with sub_tabs[1]:
+            render_account_detail_section(
+                c_isa, "ISA계좌", "평가금액", "투자원금", "#6B3FA0", "ISA계좌 보유 내역이 없습니다."
+            )
+        with sub_tabs[2]:
+            render_account_detail_section(
+                c_pen, "연금저축", "평가금액", "납입원금", "#1A7443", "연금저축 보유 내역이 없습니다."
+            )
+        with sub_tabs[3]:
+            render_account_detail_section(
+                c_irp, "IRP", "평가금액", "납입원금", "#0F6B5E", "IRP 보유 내역이 없습니다."
+            )
+        with sub_tabs[4]:
+            render_account_detail_section(
+                c_stock, "주식계좌", "평가금액", "투자원금", "#C2590E", "주식계좌 보유 내역이 없습니다.", show_stock_seq=True
+            )
+        with sub_tabs[5]:
+            render_account_detail_section(
+                c_fund, "펀드계좌", "평가금액", "투자원금", "#C59B1B", "펀드계좌 보유 내역이 없습니다."
+            )
     else:
-        st.info("데이터를 불러오는 중이거나 아직 입력되지 않았습니다.")
+        st.info("위 선택 창에서 조회할 고객님을 선택하면 종합 자산 브리핑과 계좌별 세부 분석이 표시됩니다.")
+
+# ------------------------------------------
+# 탭 2: 전체 고객 자산 총괄 (어드바이저 전용)
+# ------------------------------------------
+with tabs[1]:
+    st.markdown('<div class="pb-section-title">전체 관리자산 총괄 현황</div>', unsafe_allow_html=True)
+
+    if not active_accounts_df.empty:
+        render_kpi_cards(
+            [
+                ("총 관리 금융자산", fmt_krw(total_aum), f"관리 고객 {total_client_cnt}명 · 운용 계좌 {total_active_acc_cnt}건", "accent-navy", ""),
+                ("총 투자원금 합계", fmt_krw(total_aum_prin), "전체 활성 계좌 원금 합계", "accent-gold", ""),
+                ("총 평가손익 합계", fmt_signed_krw(total_aum_profit), "전체 고객 누적 평가손익", "accent-red" if total_aum_profit >= 0 else "accent-blue", kpi_value_class(total_aum_profit)),
+                ("가중평균 수익률", fmt_signed_pct(total_aum_ret), "전체 관리자산 기준 순수익률", "accent-red" if total_aum_ret >= 0 else "accent-blue", kpi_value_class(total_aum_ret)),
+            ]
+        )
+
+        cat_summary = (
+            active_accounts_df.groupby("자산군", as_index=False)
+            .agg(계좌수=("계좌명", "count"), 투자원금=("투자원금", "sum"), 평가금액=("평가금액", "sum"))
+            .sort_values("평가금액", ascending=False)
+        )
+        cat_summary["평가손익"] = cat_summary["평가금액"] - cat_summary["투자원금"]
+        cat_summary["수익률(%)"] = cat_summary.apply(
+            lambda r: round(calc_net_return(r["평가금액"], r["투자원금"]), 2), axis=1
+        )
+        cat_summary["비중(%)"] = (cat_summary["평가금액"] / total_aum * 100.0).round(1) if total_aum > 0 else 0.0
+
+        ov1, ov2 = st.columns([1.0, 1.35])
+        with ov1:
+            fig_all_pie = px.pie(
+                cat_summary,
+                values="평가금액",
+                names="자산군",
+                hole=0.56,
+                color="자산군",
+                color_discrete_map=ASSET_COLORS,
+                title="자산군별 관리자산 비중",
+            )
+            fig_all_pie.update_traces(
+                textposition="outside",
+                textinfo="label+percent",
+                hovertemplate="<b>%{label}</b><br>평가금액: %{value:,.0f}원<br>비중: %{percent}<extra></extra>",
+            )
+            fig_all_pie.update_layout(
+                showlegend=False,
+                height=370,
+                paper_bgcolor="#FFFFFF",
+                margin=dict(t=46, b=24, l=24, r=24),
+            )
+            st.plotly_chart(fig_all_pie, width="stretch")
+
+        with ov2:
+            fig_cat_bar = go.Figure()
+            fig_cat_bar.add_trace(
+                go.Bar(
+                    x=cat_summary["자산군"],
+                    y=cat_summary["투자원금"],
+                    name="투자원금",
+                    marker_color="#CBD5E1",
+                    hovertemplate="%{x}<br>투자원금: %{y:,.0f}원<extra></extra>",
+                )
+            )
+            fig_cat_bar.add_trace(
+                go.Bar(
+                    x=cat_summary["자산군"],
+                    y=cat_summary["평가금액"],
+                    name="현재 평가금액",
+                    marker_color="#0F2537",
+                    hovertemplate="%{x}<br>평가금액: %{y:,.0f}원<extra></extra>",
+                )
+            )
+            fig_cat_bar.update_layout(
+                barmode="group",
+                title=dict(text="자산군별 투자원금 vs 현재 평가금액", font=dict(size=15, color="#0F2537")),
+            )
+            style_plotly_layout(fig_cat_bar, height=370, y_title="금액 (원)")
+            st.plotly_chart(fig_cat_bar, width="stretch")
+
+        # 고객별 종합 현황 테이블
+        st.markdown('<div class="pb-section-title">고객별 종합 자산 순위 및 세액공제 현황</div>', unsafe_allow_html=True)
+
+        client_summary = (
+            active_accounts_df.groupby("고객명", as_index=False)
+            .agg(
+                보유계좌수=("계좌명", "count"),
+                투자원금=("투자원금", "sum"),
+                평가금액=("평가금액", "sum"),
+                올해연금납입=("올해납입액", "sum"),
+            )
+            .sort_values("평가금액", ascending=False)
+        )
+        client_summary["평가손익"] = client_summary["평가금액"] - client_summary["투자원금"]
+        client_summary["수익률(%)"] = client_summary.apply(
+            lambda r: round(calc_net_return(r["평가금액"], r["투자원금"]), 2), axis=1
+        )
+        client_summary["세액공제잔여"] = (9_000_000 - client_summary["올해연금납입"]).clip(lower=0)
+        client_summary["표시고객명"] = client_summary["고객명"].apply(lambda n: mask_name(n, mask_enabled))
+
+        cs_html = """
+        <div class="pb-table-wrap">
+        <table class="pb-table">
+            <thead>
+                <tr>
+                    <th>순위</th>
+                    <th>고객명</th>
+                    <th>운용 계좌</th>
+                    <th>총 투자원금</th>
+                    <th>총 평가자산</th>
+                    <th>평가손익</th>
+                    <th>수익률</th>
+                    <th>올해 연금·IRP 납입</th>
+                    <th>세액공제 잔여한도</th>
+                </tr>
+            </thead>
+            <tbody>
+        """
+        for idx, (_, r) in enumerate(client_summary.iterrows(), start=1):
+            d_cls = delta_class(r["평가손익"])
+            rem_style = "color:#D93025; font-weight:700;" if (r["올해연금납입"] > 0 and r["세액공제잔여"] > 0) else "color:#64748B;"
+            cs_html += f"""
+            <tr>
+                <td class="center"><b>{idx}</b></td>
+                <td class="center"><b>{html.escape(str(r['표시고객명']))}</b></td>
+                <td class="center">{int(r['보유계좌수'])}건</td>
+                <td>{r['투자원금']:,.0f}원</td>
+                <td><b>{r['평가금액']:,.0f}원</b></td>
+                <td class="{d_cls}">{fmt_signed_krw(r['평가손익'])}</td>
+                <td class="{d_cls}">{fmt_signed_pct(r['수익률(%)'])}</td>
+                <td>{r['올해연금납입']:,.0f}원</td>
+                <td style="{rem_style}">{r['세액공제잔여']:,.0f}원</td>
+            </tr>
+            """
+        cs_html += "</tbody></table></div>"
+        st.markdown(cs_html, unsafe_allow_html=True)
+
+        # 연말 세액공제 상담 포인트 (연금/IRP 보유 고객 중 한도 미달자)
+        pension_holders = set(
+            active_accounts_df[active_accounts_df["자산군"].isin(["연금저축", "IRP"])]["고객명"].unique()
+        )
+        under_limit = client_summary[
+            client_summary["고객명"].isin(pension_holders) & (client_summary["세액공제잔여"] > 0)
+        ].sort_values("세액공제잔여", ascending=False)
+
+        if not under_limit.empty:
+            st.markdown("<div style='height:18px;'></div>", unsafe_allow_html=True)
+            st.markdown(
+                '<div class="pb-section-title">세액공제 한도(900만 원) 추가 납입 안내 대상 고객</div>',
+                unsafe_allow_html=True,
+            )
+            ul_cols = st.columns(min(len(under_limit), 4))
+            for i, (_, r) in enumerate(under_limit.iterrows()):
+                with ul_cols[i % len(ul_cols)]:
+                    st.markdown(
+                        f"""
+                        <div class="pb-card" style="padding:14px 16px; border-left:4px solid #C5A059;">
+                            <div style="font-size:15px; font-weight:800; color:#0F2537;">{html.escape(str(r['표시고객명']))} 고객님</div>
+                            <div style="font-size:12.5px; color:#64748B; margin-top:4px;">올해 납입: {fmt_krw(r['올해연금납입'])}</div>
+                            <div style="font-size:14px; font-weight:800; color:#D93025; margin-top:6px;">잔여 한도: {fmt_krw(r['세액공제잔여'])}</div>
+                        </div>
+                        """,
+                        unsafe_allow_html=True,
+                    )
+    else:
+        st.info("집계할 운용 계좌 데이터가 없습니다.")
+
+# ------------------------------------------
+# 탭 3: 랩어카운트 성과 분석
+# ------------------------------------------
+with tabs[2]:
+    st.markdown('<div class="pb-section-title">가입 연도 및 투자 전략별 랩어카운트 평균 수익률</div>', unsafe_allow_html=True)
+
+    if not df_rap.empty and "수익률(%)" in df_rap.columns:
+        active_rap = df_rap[df_rap["비고"].astype(str).str.strip() != "해지"].copy() if "비고" in df_rap.columns else df_rap.copy()
+        if not active_rap.empty and "투자시작일" in active_rap.columns:
+            latest_rap = active_rap.sort_values("날짜").groupby(["고객명", "계좌명"]).tail(1).copy()
+            latest_rap["가입연도"] = latest_rap["투자시작일"].astype(str).str.strip().str[:4] + "년"
+
+            rap_eval_sum = float(latest_rap["평가자산"].sum()) if "평가자산" in latest_rap.columns else 0.0
+            rap_prin_sum = float(latest_rap["투자원금"].sum()) if "투자원금" in latest_rap.columns else 0.0
+            rap_avg_tot = float(latest_rap["수익률(%)"].mean())
+            rap_avg_prin = float(latest_rap["원금대비수익률(%)"].mean()) if "원금대비수익률(%)" in latest_rap.columns else rap_avg_tot
+
+            render_kpi_cards(
+                [
+                    ("운용 중 랩 계좌", f"{len(latest_rap)}계좌", f"보유 고객 {latest_rap['고객명'].nunique()}명", "accent-navy", ""),
+                    ("랩 총 평가자산", fmt_krw(rap_eval_sum), f"총 투자원금 {fmt_krw(rap_prin_sum)}", "accent-gold", ""),
+                    ("평균 원금대비 수익률", fmt_signed_pct(rap_avg_prin), "운용 계좌 단순 평균", "accent-red" if rap_avg_prin >= 0 else "accent-blue", kpi_value_class(rap_avg_prin)),
+                    ("평균 누적 총 수익률", fmt_signed_pct(rap_avg_tot), "정산수익금 포함 평균", "accent-red" if rap_avg_tot >= 0 else "accent-blue", kpi_value_class(rap_avg_tot)),
+                ]
+            )
+
+            agg_dict = {"계좌수": ("고객명", "count"), "수익률(%)": ("수익률(%)", "mean")}
+            if "원금대비수익률(%)" in latest_rap.columns:
+                agg_dict["원금대비수익률(%)"] = ("원금대비수익률(%)", "mean")
+
+            yearly_avg = latest_rap.groupby(["가입연도", "계좌명"], as_index=False).agg(**agg_dict).round(2)
+
+            fig_bar = px.bar(
+                yearly_avg,
+                x="가입연도",
+                y="수익률(%)",
+                color="계좌명",
+                barmode="group",
+                text="수익률(%)",
+                color_discrete_map={"미국투자": "#0F2537", "국내투자": "#C5A059"},
+                title="가입 연도별 랩어카운트 평균 누적 수익률 (%)",
+            )
+            fig_bar.update_traces(texttemplate="%{text:+.2f}%", textposition="outside")
+            style_plotly_layout(fig_bar, height=420, y_title="평균 수익률 (%)")
+            st.plotly_chart(fig_bar, width="stretch")
+
+            st.markdown('<div class="pb-section-title">전략별 상세 수익률 비교 (미국투자 vs 국내투자)</div>', unsafe_allow_html=True)
+
+            us_df = yearly_avg[yearly_avg["계좌명"].str.contains("미국")].copy()
+            kr_df = yearly_avg[yearly_avg["계좌명"].str.contains("국내")].copy()
+
+            col_us, col_kr = st.columns(2)
+
+            for col_box, title_txt, sub_df in [
+                (col_us, "미국투자 평균 수익률", us_df),
+                (col_kr, "국내투자 평균 수익률", kr_df),
+            ]:
+                with col_box:
+                    st.markdown(f"**{title_txt}**")
+                    if not sub_df.empty:
+                        tbl = """
+                        <div class="pb-table-wrap">
+                        <table class="pb-table">
+                            <thead>
+                                <tr>
+                                    <th>가입연도</th>
+                                    <th>계좌 수</th>
+                                    <th>원금대비 수익률</th>
+                                    <th>누적 총 수익률</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                        """
+                        for _, row in sub_df.iterrows():
+                            v1 = float(row.get("원금대비수익률(%)", row["수익률(%)"]))
+                            v2 = float(row["수익률(%)"])
+                            tbl += f"""
+                            <tr>
+                                <td class="center"><b>{row['가입연도']}</b></td>
+                                <td class="center">{int(row['계좌수'])}건</td>
+                                <td class="{delta_class(v1)}">{fmt_signed_pct(v1)}</td>
+                                <td class="{delta_class(v2)}" style="font-size:15.5px;">{fmt_signed_pct(v2)}</td>
+                            </tr>
+                            """
+                        tbl += "</tbody></table></div>"
+                        st.markdown(tbl, unsafe_allow_html=True)
+                    else:
+                        st.info(f"{title_txt} 자료가 없습니다.")
+        else:
+            st.info("운용 중인 랩어카운트 또는 투자시작일 자료가 없습니다.")
+    else:
+        st.info("분석 가능한 랩어카운트 데이터가 없습니다.")
+
+# ------------------------------------------
+# 탭 4: 본사 대표계좌 운용성과
+# ------------------------------------------
+with tabs[3]:
+    st.markdown('<div class="pb-section-title">본사 대표계좌 운용성과 분석</div>', unsafe_allow_html=True)
+
+    if not rep_df.empty and "기준일" in rep_df.columns:
+        clean_rep_df = rep_df.dropna(subset=["기준일"]).copy()
+        if not clean_rep_df.empty:
+            rep_latest_dt = clean_rep_df["기준일"].max()
+            rep_dt_str = rep_latest_dt.strftime("%Y년 %m월 %d일") if isinstance(rep_latest_dt, pd.Timestamp) else str(rep_latest_dt)
+
+            st.markdown(f"**최근 업데이트 기준일:** {rep_dt_str}")
+
+            latest_rep = clean_rep_df[clean_rep_df["기준일"] == rep_latest_dt].copy()
+            sort_candidates = [c for c in ["1Y", "6M", "3M", "1M", "평가자산"] if c in latest_rep.columns]
+            if sort_candidates:
+                latest_rep = latest_rep.sort_values(sort_candidates[0], ascending=False, na_position="last")
+
+            # 세련된 대표계좌 성과표
+            rep_cols = [c for c in ["상품명", "1M", "3M", "6M", "1Y", "평가자산"] if c in latest_rep.columns]
+            col_labels = {
+                "상품명": "대표 상품명",
+                "1M": "1개월 수익률",
+                "3M": "3개월 수익률",
+                "6M": "6개월 수익률",
+                "1Y": "1년 수익률",
+                "평가자산": "운용 규모(억원)",
+            }
+
+            rep_html = '<div class="pb-table-wrap"><table class="pb-table"><thead><tr>'
+            for c in rep_cols:
+                rep_html += f"<th>{col_labels.get(c, c)}</th>"
+            rep_html += "</tr></thead><tbody>"
+
+            for _, row in latest_rep.iterrows():
+                rep_html += "<tr>"
+                for c in rep_cols:
+                    val = row.get(c)
+                    if c == "상품명":
+                        rep_html += f"<td class='left'><b>{html.escape(str(val))}</b></td>"
+                    elif c in ["1M", "3M", "6M", "1Y"]:
+                        if pd.notna(val):
+                            rep_html += f"<td class='{delta_class(float(val))}'>{fmt_signed_pct(float(val))}</td>"
+                        else:
+                            rep_html += "<td class='num-flat'>-</td>"
+                    else:
+                        if pd.notna(val):
+                            rep_html += f"<td>{float(val):,.1f}</td>"
+                        else:
+                            rep_html += "<td class='num-flat'>-</td>"
+                rep_html += "</tr>"
+            rep_html += "</tbody></table></div>"
+            st.markdown(rep_html, unsafe_allow_html=True)
+
+            st.markdown("<div style='height:22px;'></div>", unsafe_allow_html=True)
+            st.markdown('<div class="pb-section-title">기간별 대표계좌 수익률 시계열 추이</div>', unsafe_allow_html=True)
+
+            if len(clean_rep_df["기준일"].unique()) > 1:
+                avail_metrics = [c for c in ["1Y", "6M", "3M", "1M"] if c in clean_rep_df.columns]
+                metric_labels = {"1Y": "1년 수익률", "6M": "6개월 수익률", "3M": "3개월 수익률", "1M": "1개월 수익률"}
+                all_products = sorted(clean_rep_df["상품명"].dropna().unique().tolist())
+
+                f1, f2 = st.columns([1, 3])
+                with f1:
+                    chosen_metric = st.selectbox(
+                        "비교 수익률 기간",
+                        avail_metrics,
+                        format_func=lambda k: metric_labels.get(k, k),
+                    )
+                with f2:
+                    selected_products = st.multiselect(
+                        "비교할 대표 상품 선택 (비워두면 전체 표시)",
+                        options=all_products,
+                        default=all_products[:8] if len(all_products) > 8 else all_products,
+                    )
+
+                plot_df = clean_rep_df.dropna(subset=[chosen_metric]).sort_values("기준일")
+                if selected_products:
+                    plot_df = plot_df[plot_df["상품명"].isin(selected_products)]
+
+                if not plot_df.empty:
+                    fig_rep = px.line(
+                        plot_df,
+                        x="기준일",
+                        y=chosen_metric,
+                        color="상품명",
+                        markers=True,
+                    )
+                    fig_rep.update_traces(
+                        line=dict(width=3),
+                        hovertemplate="%{x|%Y-%m-%d}<br>%{fullData.name}: <b>%{y:+.2f}%</b><extra></extra>",
+                    )
+                    fig_rep.add_hline(y=0, line_dash="dash", line_color="#CBD5E1", line_width=1)
+                    style_plotly_layout(fig_rep, height=580, y_title=f"{metric_labels.get(chosen_metric, chosen_metric)} (%)")
+                    fig_rep.update_xaxes(tickformat="%y.%m.%d")
+                    st.plotly_chart(fig_rep, width="stretch")
+                else:
+                    st.info("선택한 조건에 해당하는 추이 데이터가 없습니다.")
+            else:
+                st.info("과거 기준일 데이터가 더 누적되면 시계열 비교 그래프가 표시됩니다.")
+        else:
+            st.info("본사 대표계좌 자료를 불러오는 중이거나 아직 입력되지 않았습니다.")
+    else:
+        st.info("본사 대표계좌 자료를 불러오는 중이거나 아직 입력되지 않았습니다.")
