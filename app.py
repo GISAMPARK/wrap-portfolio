@@ -23,14 +23,17 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
+def render_html(markup: str) -> None:
+    """마크다운 코드블록 오인식을 방지하기 위해 선행 공백과 빈 줄을 제거해 HTML로 렌더링합니다."""
+    cleaned = "\n".join(line.strip() for line in markup.splitlines() if line.strip())
+    st.markdown(cleaned, unsafe_allow_html=True)
+
+
 # 스마트폰 바탕화면 앱 아이콘 메타 태그
-st.markdown(
-    """
+render_html("""
     <link rel="apple-touch-icon" href="logo.png">
     <link rel="icon" type="image/png" sizes="192x192" href="logo.png">
-    """,
-    unsafe_allow_html=True,
-)
+    """)
 
 # ==========================================
 # 프라이빗 뱅킹(PB) 전용 스타일 시트
@@ -284,25 +287,25 @@ html, body, [class*="css"] {
 .pb-table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 14px;
+    font-size: 13.5px;
 }
 .pb-table thead th {
     background-color: #0F2537;
     color: #FFFFFF;
-    padding: 12px 14px;
+    padding: 10px 10px;
     font-weight: 600;
     text-align: center;
     white-space: nowrap;
 }
 .pb-table tbody td {
-    padding: 11px 14px;
+    padding: 10px 10px;
     border-bottom: 1px solid #EDF2F7;
     text-align: right;
     white-space: nowrap;
     color: #1E293B;
 }
 .pb-table tbody td.center { text-align: center; }
-.pb-table tbody td.left { text-align: left; }
+.pb-table tbody td.left { text-align: left; white-space: normal; word-break: keep-all; }
 .pb-table tbody tr:hover { background-color: #F8FAFC; }
 .pb-table tbody tr.total-row {
     background-color: #EFF4FA;
@@ -420,7 +423,7 @@ section[data-testid="stSidebar"] .stButton > button:hover {
 }
 </style>
 """
-st.markdown(CUSTOM_CSS, unsafe_allow_html=True)
+render_html(CUSTOM_CSS)
 
 # ==========================================
 # 프라이빗 보안: 비밀번호 잠금
@@ -431,16 +434,13 @@ if "authenticated" not in st.session_state:
 if not st.session_state["authenticated"]:
     _, col_mid, _ = st.columns([1.2, 1.8, 1.2])
     with col_mid:
-        st.markdown(
-            """
+        render_html("""
             <div class="login-shell">
                 <div class="login-eyebrow">전담 자산관리 포털</div>
                 <div class="login-title">프라이빗 종합 자산관리 현황판</div>
                 <div class="login-desc">고객 자산 정보 보호를 위해 비밀번호를 입력한 뒤 입장해 주세요.</div>
             </div>
-            """,
-            unsafe_allow_html=True,
-        )
+            """)
         with st.form("login_form", clear_on_submit=False):
             pwd = st.text_input("비밀번호", type="password", placeholder="비밀번호를 입력하세요")
             submitted = st.form_submit_button("입장하기", width="stretch")
@@ -964,7 +964,7 @@ def render_kpi_cards(items):
         </div>
         """
     cards_html += "</div>"
-    st.markdown(cards_html, unsafe_allow_html=True)
+    render_html(cards_html)
 
 
 def render_account_detail_section(
@@ -996,8 +996,7 @@ def render_account_detail_section(
         latest_dt = latest.get("날짜")
         dt_str = latest_dt.strftime("%Y-%m-%d") if pd.notna(latest_dt) else "-"
 
-        st.markdown(
-            f"""
+        render_html(f"""
             <div style="display:flex; justify-content:space-between; align-items:center; margin:8px 0 6px 0; flex-wrap:wrap; gap:8px;">
                 <div style="display:flex; align-items:center; gap:10px;">
                     <span class="cat-badge {badge_cls}">{status_txt}</span>
@@ -1005,9 +1004,7 @@ def render_account_detail_section(
                 </div>
                 <span style="font-size:12.5px; color:#64748B;">최종 기준일: {dt_str}</span>
             </div>
-            """,
-            unsafe_allow_html=True,
-        )
+            """)
 
         if is_rap:
             val_tot_ret = float(latest.get("수익률(%)", net_ret))
@@ -1033,7 +1030,7 @@ def render_account_detail_section(
                         settle_html += f"<tr><td class='center'><b>{row['연도']}</b></td><td class='num-up'>{row['정산수익금']:,.0f}원</td></tr>"
                     settle_html += f"<tr class='total-row'><td class='center'>총 정산수익금</td><td class='num-up'>{yearly_settle['정산수익금'].sum():,.0f}원</td></tr>"
                     settle_html += "</tbody></table></div>"
-                    st.markdown(settle_html, unsafe_allow_html=True)
+                    render_html(settle_html)
         else:
             sub_info = ""
             if "올해납입액" in acc_df.columns:
@@ -1117,7 +1114,7 @@ def render_account_detail_section(
                 hist_view["날짜"] = hist_view["날짜"].dt.strftime("%Y-%m-%d")
             st.dataframe(hist_view, width="stretch", hide_index=True)
 
-        st.markdown("<hr style='border: none; border-top: 1px solid #E2E8F0; margin: 18px 0 22px 0;'>", unsafe_allow_html=True)
+        render_html("<hr style='border: none; border-top: 1px solid #E2E8F0; margin: 18px 0 22px 0;'>")
 
 
 # ==========================================
@@ -1158,15 +1155,12 @@ total_active_acc_cnt = len(active_accounts_df)
 # 사이드바: 전문가 제어 패널
 # ==========================================
 with st.sidebar:
-    st.markdown(
-        """
+    render_html("""
         <div style="padding: 6px 0 14px 0; border-bottom: 1px solid rgba(255,255,255,0.14); margin-bottom: 16px;">
             <div style="font-size:11px; letter-spacing:2px; color:#DFC080; font-weight:700;">전담 관리자 메뉴</div>
             <div style="font-size:20px; font-weight:800; color:#FFFFFF; margin-top:4px;">자산관리 제어 패널</div>
         </div>
-        """,
-        unsafe_allow_html=True,
-    )
+        """)
 
     mask_enabled = st.toggle("고객명 가림 모드 (브리핑용)", value=True, help="고객과 화면을 함께 볼 때 성함을 가려 표시합니다.")
 
@@ -1174,10 +1168,9 @@ with st.sidebar:
         st.cache_data.clear()
         st.rerun()
 
-    st.markdown("<div style='height:12px;'></div>", unsafe_allow_html=True)
+    render_html("<div style='height:12px;'></div>")
 
-    st.markdown(
-        f"""
+    render_html(f"""
         <div class="sidebar-stat">
             <div class="sidebar-stat-label">총 관리 금융자산</div>
             <div class="sidebar-stat-val">{fmt_krw(total_aum)}</div>
@@ -1194,26 +1187,20 @@ with st.sidebar:
             <div class="sidebar-stat-label">최신 자료 기준일</div>
             <div class="sidebar-stat-val" style="font-size:14.5px;">{latest_date_display}</div>
         </div>
-        """,
-        unsafe_allow_html=True,
-    )
+        """)
 
-    st.markdown(
-        """
+    render_html("""
         <div style="margin-top:18px; font-size:11.5px; color:#94A3B8; line-height:1.6;">
             • 수익률 기준: 실제 원금 대비 순수익률<br>
             • 해지 계좌는 총자산 합산에서 자동 제외<br>
             • 구글 표 문서와 1분 단위로 자동 연동
         </div>
-        """,
-        unsafe_allow_html=True,
-    )
+        """)
 
 # ==========================================
 # 상단 브랜드 헤더 & 증시 티커 바
 # ==========================================
-st.markdown(
-    f"""
+render_html(f"""
     <div class="pb-hero">
         <div>
             <div class="pb-hero-sub">전담 자산관리 종합 보고서</div>
@@ -1225,9 +1212,7 @@ st.markdown(
             <div class="pb-hero-badge-val">{latest_date_display}</div>
         </div>
     </div>
-    """,
-    unsafe_allow_html=True,
-)
+    """)
 
 if all(d.empty for d in all_loaded_dfs):
     st.error("구글 표 문서에서 자료를 불러오지 못했습니다. 문서 공유 설정을 '링크가 있는 모든 사용자'로 확인해 주세요.")
@@ -1256,7 +1241,7 @@ for region, m_name, m_val, m_pct in market_list:
     </div>
     """
 market_html += "</div>"
-st.markdown(market_html, unsafe_allow_html=True)
+render_html(market_html)
 
 # ==========================================
 # 메인 4개 전문 탭
@@ -1322,20 +1307,14 @@ with tabs[0]:
                 f'<span class="cat-badge {CAT_BADGE_CLASS.get(cat, "cat-rap")}" style="margin-right:6px;">{cat}</span>'
                 for cat in active_cats
             )
-            st.markdown(
-                f"""
+            render_html(f"""
                 <div style="padding-top:28px; text-align:right;">
                     <span style="font-size:13px; color:#64748B; margin-right:8px;">보유 자산군 ({len(c_active)}계좌)</span>
                     {badges_html if badges_html else '<span class="cat-badge cat-term">운용 계좌 없음</span>'}
                 </div>
-                """,
-                unsafe_allow_html=True,
-            )
+                """)
 
-        st.markdown(
-            f'<div class="pb-section-title">{html.escape(display_name)} 고객님 종합 자산 브리핑</div>',
-            unsafe_allow_html=True,
-        )
+        render_html(f'<div class="pb-section-title">{html.escape(display_name)} 고객님 종합 자산 브리핑</div>')
 
         # 핵심 KPI 4종
         render_kpi_cards(
@@ -1356,8 +1335,7 @@ with tabs[0]:
         est_refund_165 = eligible_total * 0.165
         est_refund_132 = eligible_total * 0.132
 
-        st.markdown(
-            f"""
+        render_html(f"""
             <div class="tax-box">
                 <div class="tax-header">
                     <div class="tax-title">올해 연금저축 · IRP 세액공제 납입 진단 (합산 한도 900만 원)</div>
@@ -1371,9 +1349,7 @@ with tabs[0]:
                     <span>잔여 공제한도: <b style="color:#0F2537;">{fmt_krw(tax_remain)}</b> · 예상 환급액: <b>{fmt_krw(est_refund_132)} ~ {fmt_krw(est_refund_165)}</b> (13.2%~16.5%)</span>
                 </div>
             </div>
-            """,
-            unsafe_allow_html=True,
-        )
+            """)
 
         if not c_terminated.empty:
             term_names = ", ".join(c_terminated["계좌명"].astype(str).tolist())
@@ -1383,7 +1359,7 @@ with tabs[0]:
         col_chart, col_detail = st.columns([1.0, 1.45])
 
         with col_chart:
-            st.markdown('<div class="pb-section-title">포트폴리오 자산 배분</div>', unsafe_allow_html=True)
+            render_html('<div class="pb-section-title">포트폴리오 자산 배분</div>')
             if not c_active.empty:
                 pie_df = (
                     c_active.groupby("자산군", as_index=False)["평가금액"]
@@ -1428,7 +1404,7 @@ with tabs[0]:
                 st.info("운용 중인 계좌가 없습니다.")
 
         with col_detail:
-            st.markdown('<div class="pb-section-title">자산별 세부 운용 현황</div>', unsafe_allow_html=True)
+            render_html('<div class="pb-section-title">자산별 세부 운용 현황</div>')
             if not c_active.empty:
                 table_html = """
                 <div class="pb-table-wrap">
@@ -1476,16 +1452,16 @@ with tabs[0]:
                 </table>
                 </div>
                 """
-                st.markdown(table_html, unsafe_allow_html=True)
+                render_html(table_html)
             else:
                 st.info("세부 운용 현황이 없습니다.")
 
-        st.markdown("<div style='height:18px;'></div>", unsafe_allow_html=True)
+        render_html("<div style='height:18px;'></div>")
 
         # 고객 총자산 성장 추이 (평가액 vs 투자원금)
         tr_head1, tr_head2 = st.columns([2.5, 1])
         with tr_head1:
-            st.markdown('<div class="pb-section-title">총자산 성장 추이 (평가금액 vs 투자원금)</div>', unsafe_allow_html=True)
+            render_html('<div class="pb-section-title">총자산 성장 추이 (평가금액 vs 투자원금)</div>')
         with tr_head2:
             period_opt = st.radio(
                 "조회 기간",
@@ -1569,8 +1545,8 @@ with tabs[0]:
         else:
             st.info("자산 성장 추이를 그릴 과거 날짜 기록이 아직 충분하지 않습니다.")
 
-        st.markdown("<div style='height:12px;'></div>", unsafe_allow_html=True)
-        st.markdown('<div class="pb-section-title">계좌별 세부 운용 내역</div>', unsafe_allow_html=True)
+        render_html("<div style='height:12px;'></div>")
+        render_html('<div class="pb-section-title">계좌별 세부 운용 내역</div>')
 
         sub_tabs = st.tabs(
             [
@@ -1614,7 +1590,7 @@ with tabs[0]:
 # 탭 2: 전체 고객 자산 총괄 (어드바이저 전용)
 # ------------------------------------------
 with tabs[1]:
-    st.markdown('<div class="pb-section-title">전체 관리자산 총괄 현황</div>', unsafe_allow_html=True)
+    render_html('<div class="pb-section-title">전체 관리자산 총괄 현황</div>')
 
     if not active_accounts_df.empty:
         render_kpi_cards(
@@ -1689,7 +1665,7 @@ with tabs[1]:
             st.plotly_chart(fig_cat_bar, width="stretch")
 
         # 고객별 종합 현황 테이블
-        st.markdown('<div class="pb-section-title">고객별 종합 자산 순위 및 세액공제 현황</div>', unsafe_allow_html=True)
+        render_html('<div class="pb-section-title">고객별 종합 자산 순위 및 세액공제 현황</div>')
 
         client_summary = (
             active_accounts_df.groupby("고객명", as_index=False)
@@ -1743,7 +1719,7 @@ with tabs[1]:
             </tr>
             """
         cs_html += "</tbody></table></div>"
-        st.markdown(cs_html, unsafe_allow_html=True)
+        render_html(cs_html)
 
         # 연말 세액공제 상담 포인트 (연금/IRP 보유 고객 중 한도 미달자)
         pension_holders = set(
@@ -1754,24 +1730,18 @@ with tabs[1]:
         ].sort_values("세액공제잔여", ascending=False)
 
         if not under_limit.empty:
-            st.markdown("<div style='height:18px;'></div>", unsafe_allow_html=True)
-            st.markdown(
-                '<div class="pb-section-title">세액공제 한도(900만 원) 추가 납입 안내 대상 고객</div>',
-                unsafe_allow_html=True,
-            )
+            render_html("<div style='height:18px;'></div>")
+            render_html('<div class="pb-section-title">세액공제 한도(900만 원) 추가 납입 안내 대상 고객</div>')
             ul_cols = st.columns(min(len(under_limit), 4))
             for i, (_, r) in enumerate(under_limit.iterrows()):
                 with ul_cols[i % len(ul_cols)]:
-                    st.markdown(
-                        f"""
+                    render_html(f"""
                         <div class="pb-card" style="padding:14px 16px; border-left:4px solid #C5A059;">
                             <div style="font-size:15px; font-weight:800; color:#0F2537;">{html.escape(str(r['표시고객명']))} 고객님</div>
                             <div style="font-size:12.5px; color:#64748B; margin-top:4px;">올해 납입: {fmt_krw(r['올해연금납입'])}</div>
                             <div style="font-size:14px; font-weight:800; color:#D93025; margin-top:6px;">잔여 한도: {fmt_krw(r['세액공제잔여'])}</div>
                         </div>
-                        """,
-                        unsafe_allow_html=True,
-                    )
+                        """)
     else:
         st.info("집계할 운용 계좌 데이터가 없습니다.")
 
@@ -1779,7 +1749,7 @@ with tabs[1]:
 # 탭 3: 랩어카운트 성과 분석
 # ------------------------------------------
 with tabs[2]:
-    st.markdown('<div class="pb-section-title">가입 연도 및 투자 전략별 랩어카운트 평균 수익률</div>', unsafe_allow_html=True)
+    render_html('<div class="pb-section-title">가입 연도 및 투자 전략별 랩어카운트 평균 수익률</div>')
 
     if not df_rap.empty and "수익률(%)" in df_rap.columns:
         active_rap = df_rap[df_rap["비고"].astype(str).str.strip() != "해지"].copy() if "비고" in df_rap.columns else df_rap.copy()
@@ -1821,7 +1791,7 @@ with tabs[2]:
             style_plotly_layout(fig_bar, height=420, y_title="평균 수익률 (%)")
             st.plotly_chart(fig_bar, width="stretch")
 
-            st.markdown('<div class="pb-section-title">전략별 상세 수익률 비교 (미국투자 vs 국내투자)</div>', unsafe_allow_html=True)
+            render_html('<div class="pb-section-title">전략별 상세 수익률 비교 (미국투자 vs 국내투자)</div>')
 
             us_df = yearly_avg[yearly_avg["계좌명"].str.contains("미국")].copy()
             kr_df = yearly_avg[yearly_avg["계좌명"].str.contains("국내")].copy()
@@ -1860,7 +1830,7 @@ with tabs[2]:
                             </tr>
                             """
                         tbl += "</tbody></table></div>"
-                        st.markdown(tbl, unsafe_allow_html=True)
+                        render_html(tbl)
                     else:
                         st.info(f"{title_txt} 자료가 없습니다.")
         else:
@@ -1872,7 +1842,7 @@ with tabs[2]:
 # 탭 4: 본사 대표계좌 운용성과
 # ------------------------------------------
 with tabs[3]:
-    st.markdown('<div class="pb-section-title">본사 대표계좌 운용성과 분석</div>', unsafe_allow_html=True)
+    render_html('<div class="pb-section-title">본사 대표계좌 운용성과 분석</div>')
 
     if not rep_df.empty and "기준일" in rep_df.columns:
         clean_rep_df = rep_df.dropna(subset=["기준일"]).copy()
@@ -1921,10 +1891,10 @@ with tabs[3]:
                             rep_html += "<td class='num-flat'>-</td>"
                 rep_html += "</tr>"
             rep_html += "</tbody></table></div>"
-            st.markdown(rep_html, unsafe_allow_html=True)
+            render_html(rep_html)
 
-            st.markdown("<div style='height:22px;'></div>", unsafe_allow_html=True)
-            st.markdown('<div class="pb-section-title">기간별 대표계좌 수익률 시계열 추이</div>', unsafe_allow_html=True)
+            render_html("<div style='height:22px;'></div>")
+            render_html('<div class="pb-section-title">기간별 대표계좌 수익률 시계열 추이</div>')
 
             if len(clean_rep_df["기준일"].unique()) > 1:
                 avail_metrics = [c for c in ["1Y", "6M", "3M", "1M"] if c in clean_rep_df.columns]
