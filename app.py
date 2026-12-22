@@ -1,5 +1,10 @@
 import html
+import json
+import math
 import os
+import ssl
+import urllib.parse
+import urllib.request
 from functools import reduce
 
 import pandas as pd
@@ -563,6 +568,121 @@ def style_plotly_layout(fig, height=380, y_title=None, show_legend=True):
     fig.update_xaxes(showgrid=False, linecolor="#CBD5E1")
     fig.update_yaxes(gridcolor="#EDF2F7", zerolinecolor="#CBD5E1", title=y_title)
     return fig
+
+
+def _parse_float(val):
+    if val is None:
+        return None
+    s = str(val).replace(",", "").replace("%", "").strip()
+    if s in ("", "-", "nan", "None"):
+        return None
+    try:
+        return float(s)
+    except Exception:
+        return None
+
+
+@st.cache_data(ttl=600)
+def fetch_yuanta_funds(
+    keyword: str = "",
+    sort_code: str = "12",
+    page_idx: int = 1,
+    page_size: int = 40,
+    fnd_tp: str = "",
+    invst_tp: str = "",
+    risk_cd: str = "",
+):
+    """유안타증권 공식 펀드검색(MA_0102001_P1D1.cmd)에서 실시간 펀드 목록을 조회합니다."""
+    endpoint = "https://www.myasset.com/myasset/mall/fund/fundFind/MA_0102001_P1D1.cmd"
+    payload = {
+        "isuNm": keyword.strip(),
+        "fndTpCdList": fnd_tp,
+        "zrnFrstTpList": invst_tp,
+        "operScaleTpList": "",
+        "operScaleLwlmtAmt": "",
+        "invstInclinList": risk_cd,
+        "fndOtcm": "",
+        "fndOtcmPdTpCd": "",
+        "fndOtcmYdTpCd": "",
+        "mngComCdList": "",
+        "inqPageIdx": str(page_idx),
+        "pageForVwCnt": str(page_size),
+        "sortBasTpCd": sort_code,
+        "fndQryTp": "",
+        "prodEvalGrdCd": "",
+        "jkind": "",
+        "jkind2": "",
+        "jcode": "",
+        "jcodename": "",
+        "isuCd": "",
+    }
+    data = urllib.parse.urlencode(payload).encode("utf-8")
+    headers = {
+        "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
+        "X-Requested-With": "XMLHttpRequest",
+        "Origin": "https://www.myasset.com",
+        "Referer": "https://www.myasset.com/myasset/mall/fund/fundFind/MA_0102001_P1.cmd",
+        "User-Agent": (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+            "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+        ),
+    }
+
+    req = urllib.request.Request(endpoint, data=data, headers=headers, method="POST")
+    ctx = ssl.create_default_context()
+    try:
+        with urllib.request.urlopen(req, timeout=12, context=ctx) as resp:
+            raw_text = resp.read().decode("utf-8", errors="replace")
+        parsed = json.loads(raw_text)
+        items = parsed.get("dsLst", []) if isinstance(parsed, dict) else []
+        if not isinstance(items, list):
+            return pd.DataFrame(), 0, None
+
+        total_cnt = 0
+        rows = []
+        for it in items:
+            if not isinstance(it, dict):
+                continue
+            if total_cnt == 0 and it.get("totalRepIsuCnt"):
+                t_val = _parse_float(it.get("totalRepIsuCnt"))
+                if t_val is not None:
+                    total_cnt = int(t_val)
+            isu_cd = str(it.get("isuCd", "")).strip()
+            rows.append(
+                {
+                    "펀드코드": isu_cd,
+                    "대표코드": str(it.get("repIsuCd", "")).strip(),
+                    "대표여부": str(it.get("repClassPrior", "0")).strip() == "0",
+                    "펀드명": str(it.get("isuNm", "")).strip(),
+                    "클래스구분": str(it.get("korClssTpNm", "")).strip(),
+                    "운용사": str(it.get("mngComNm", "")).strip(),
+                    "투자유형": str(it.get("housAddInvstTpNm", "")).strip(),
+                    "위험등급": str(it.get("fundRskGrdNm", "")).strip(),
+                    "설정일": str(it.get("mngComEstbDd", "")).strip(),
+                    "설정액(억)": _parse_float(it.get("famlyFndEstbAmt")),
+                    "기준가": _parse_float(it.get("basPrc")),
+                    "전일대비": _parse_float(it.get("basPrcIncdec")),
+                    "총보수(%)": _parse_float(it.get("totPay")),
+                    "선취수수료(%)": _parse_float(it.get("iadvRwdRt")),
+                    "1개월(%)": _parse_float(it.get("MmYd1")),
+                    "3개월(%)": _parse_float(it.get("MmYd3")),
+                    "6개월(%)": _parse_float(it.get("MmYd6")),
+                    "1년(%)": _parse_float(it.get("yy1Yd")),
+                    "2년(%)": _parse_float(it.get("yy2Yd")),
+                    "3년(%)": _parse_float(it.get("yy3Yd")),
+                    "설정후(%)": _parse_float(it.get("estbDdAfYd")),
+                    "온라인여부": str(it.get("trdcomTp", "")).strip() == "Y",
+                    "비과세해외여부": str(it.get("ntaxFrgnFndYn", "")).strip() == "Y",
+                    "상세주소": (
+                        f"https://www.myasset.com/myasset/mall/fund/fundFind/MA_0102002_T1.cmd?isuCd={isu_cd}"
+                        if isu_cd
+                        else "https://www.myasset.com/myasset/mall/fund/fundFind/MA_0102001_P1.cmd"
+                    ),
+                }
+            )
+        return pd.DataFrame(rows), total_cnt, None
+    except Exception as exc:
+        return pd.DataFrame(), 0, str(exc)
 
 
 @st.cache_data(ttl=900)
@@ -1313,7 +1433,7 @@ market_html += "</div>"
 render_html(market_html)
 
 # ==========================================
-# 메인 4개 전문 탭
+# 메인 5개 전문 탭
 # ==========================================
 tabs = st.tabs(
     [
@@ -1321,6 +1441,7 @@ tabs = st.tabs(
         "전체 고객 자산 총괄",
         "랩어카운트 성과 분석",
         "본사 대표계좌 운용성과",
+        "유안타 펀드 라인업",
     ]
 )
 
@@ -2016,3 +2137,313 @@ with tabs[3]:
             st.info("본사 대표계좌 자료를 불러오는 중이거나 아직 입력되지 않았습니다.")
     else:
         st.info("본사 대표계좌 자료를 불러오는 중이거나 아직 입력되지 않았습니다.")
+
+# ------------------------------------------
+# 탭 5: 유안타 펀드 라인업 (실시간 연동)
+# ------------------------------------------
+with tabs[4]:
+    fl_h1, fl_h2 = st.columns([3.2, 1.0])
+    with fl_h1:
+        render_html('<div class="pb-section-title">유안타증권 실시간 펀드 라인업 검색</div>')
+    with fl_h2:
+        st.link_button(
+            "유안타 공식 펀드찾기 열기",
+            "https://www.myasset.com/myasset/mall/fund/fundFind/MA_0102001_P1.cmd",
+            width="stretch",
+        )
+
+    # 1행 검색 조건 (키워드 · 정렬 · 페이지)
+    s1, s2, s3 = st.columns([2.4, 1.2, 0.8])
+    with s1:
+        fund_keyword = st.text_input(
+            "펀드명 · 운용사 검색",
+            placeholder="예: 미국, 배당, 채권, 연금, 인디아, 삼성, 피델리티",
+            key="yuanta_fund_kw",
+        )
+    with s2:
+        sort_map = {
+            "1년 수익률순": "12",
+            "6개월 수익률순": "06",
+            "3개월 수익률순": "03",
+            "1개월 수익률순": "01",
+            "펀드 규모순": "99",
+        }
+        selected_sort_label = st.selectbox("정렬 기준", list(sort_map.keys()), key="yuanta_fund_sort")
+        selected_sort_code = sort_map[selected_sort_label]
+    with s3:
+        fund_page = st.number_input("페이지", min_value=1, max_value=30, value=1, step=1, key="yuanta_fund_page")
+
+    # 2행 세부 필터 (가입구분 · 투자유형 · 위험등급 · 대표클래스)
+    fc1, fc2, fc3, fc4 = st.columns([1.1, 1.1, 1.1, 0.9])
+    with fc1:
+        fnd_tp_map = {
+            "전체": "",
+            "일반펀드": "1",
+            "연금펀드": "2",
+            "비과세해외펀드": "8",
+            "온라인전용": "ONLINE",
+        }
+        sel_fnd_tp_label = st.selectbox("가입 구분", list(fnd_tp_map.keys()), key="yuanta_fnd_tp")
+        sel_fnd_tp = fnd_tp_map[sel_fnd_tp_label]
+    with fc2:
+        invst_tp_map = {
+            "전체": "",
+            "국내주식형": "20",
+            "해외주식형": "60",
+            "국내채권형": "10",
+            "해외채권형": "50",
+            "기타": "ETC",
+        }
+        sel_invst_label = st.selectbox("투자 유형", list(invst_tp_map.keys()), key="yuanta_invst_tp")
+        sel_invst_code = invst_tp_map[sel_invst_label]
+    with fc3:
+        risk_map = {
+            "전체": "",
+            "매우높은위험": "01",
+            "높은위험": "02",
+            "보통위험": "03",
+            "낮은위험": "04",
+            "매우낮은위험": "05",
+        }
+        sel_risk_label = st.selectbox("위험 등급", list(risk_map.keys()), key="yuanta_risk_tp")
+        sel_risk_code = risk_map[sel_risk_label]
+    with fc4:
+        render_html("<div style='height:28px;'></div>")
+        rep_only = st.checkbox("대표클래스만 보기", value=True, key="yuanta_rep_only")
+
+    server_fnd_tp = sel_fnd_tp if sel_fnd_tp in ("1", "2", "8") else ""
+    server_invst_tp = sel_invst_code if sel_invst_code in ("10", "20", "50", "60") else ""
+
+    with st.spinner("유안타증권 실시간 펀드 목록을 불러오는 중입니다..."):
+        fund_df, fund_total_cnt, fund_err = fetch_yuanta_funds(
+            keyword=fund_keyword,
+            sort_code=selected_sort_code,
+            page_idx=int(fund_page),
+            page_size=40,
+            fnd_tp=server_fnd_tp,
+            invst_tp=server_invst_tp,
+            risk_cd=sel_risk_code,
+        )
+
+        # 서버 측 필터 조합이 비어 돌아온 경우 기본 조회 후 클라이언트 필터로 안전하게 보완
+        if fund_err is None and fund_df.empty and (server_fnd_tp or server_invst_tp or sel_risk_code):
+            fund_df, fund_total_cnt, fund_err = fetch_yuanta_funds(
+                keyword=fund_keyword,
+                sort_code=selected_sort_code,
+                page_idx=int(fund_page),
+                page_size=40,
+            )
+
+    if fund_err is not None:
+        st.warning(
+            "유안타증권 실시간 펀드 서버에 일시적으로 연결하지 못했습니다. "
+            "잠시 후 다시 시도하시거나 오른쪽 위 '유안타 공식 펀드찾기 열기' 단추를 이용해 주세요."
+        )
+        st.caption(f"연결 참고 정보: {fund_err}")
+    elif fund_df.empty:
+        st.info("검색 조건에 해당하는 펀드가 없습니다. 검색어나 필터 조건을 넓혀 다시 확인해 주세요.")
+    else:
+        view_df = fund_df.copy()
+
+        # 클라이언트 측 정밀 보정 필터
+        if rep_only and "대표여부" in view_df.columns:
+            rep_filtered = view_df[view_df["대표여부"]]
+            if not rep_filtered.empty:
+                view_df = rep_filtered
+
+        if sel_fnd_tp_label == "연금펀드":
+            pen_mask = view_df["클래스구분"].str.contains("연금", na=False) | view_df["펀드명"].str.contains("연금", na=False)
+            view_df = view_df[pen_mask]
+        elif sel_fnd_tp_label == "온라인전용":
+            view_df = view_df[view_df["온라인여부"]]
+        elif sel_fnd_tp_label == "비과세해외펀드":
+            ntax_f = view_df[view_df["비과세해외여부"]]
+            if not ntax_f.empty:
+                view_df = ntax_f
+
+        if sel_invst_label != "전체":
+            if sel_invst_label == "기타":
+                known_types = ["국내주식형", "해외주식형", "국내채권형", "해외채권형"]
+                view_df = view_df[~view_df["투자유형"].isin(known_types)]
+            else:
+                inv_f = view_df[view_df["투자유형"].str.contains(sel_invst_label.replace("형", ""), na=False)]
+                if not inv_f.empty:
+                    view_df = inv_f
+
+        if sel_risk_label != "전체":
+            rsk_f = view_df[view_df["위험등급"] == sel_risk_label]
+            if not rsk_f.empty:
+                view_df = rsk_f
+
+        total_pages = max(1, math.ceil(fund_total_cnt / 40)) if fund_total_cnt > 0 else 1
+        valid_1y = view_df["1년(%)"].dropna() if not view_df.empty else pd.Series(dtype=float)
+        avg_1y = float(valid_1y.mean()) if not valid_1y.empty else 0.0
+        best_1y_val = float(valid_1y.max()) if not valid_1y.empty else 0.0
+        best_1y_name = "-"
+        if not valid_1y.empty:
+            best_row = view_df.loc[valid_1y.idxmax()]
+            raw_best_name = str(best_row["펀드명"])
+            best_1y_name = raw_best_name[:18] + ("..." if len(raw_best_name) > 18 else "")
+
+        render_kpi_cards(
+            [
+                ("유안타 검색 결과", f"{fund_total_cnt:,}건" if fund_total_cnt else f"{len(view_df):,}건", f"전체 약 {total_pages}페이지 중 {int(fund_page)}페이지", "accent-navy", ""),
+                ("현재 화면 표시", f"{len(view_df)}개 펀드", "대표클래스 기준" if rep_only else "전체 클래스 포함", "accent-gold", ""),
+                ("목록 평균 1년 수익률", fmt_signed_pct(avg_1y) if not valid_1y.empty else "-", f"정렬: {selected_sort_label}", "accent-red" if avg_1y >= 0 else "accent-blue", kpi_value_class(avg_1y) if not valid_1y.empty else ""),
+                ("목록 최고 1년 수익률", fmt_signed_pct(best_1y_val) if not valid_1y.empty else "-", best_1y_name, "accent-red" if best_1y_val >= 0 else "accent-blue", kpi_value_class(best_1y_val) if not valid_1y.empty else ""),
+            ]
+        )
+
+        if view_df.empty:
+            st.info("세부 필터 조건에 일치하는 펀드가 현재 페이지에 없습니다. 다른 페이지로 이동하거나 필터를 조정해 주세요.")
+        else:
+            def _fmt_opt_pct(v):
+                if v is None or pd.isna(v):
+                    return "<td class='num-flat'>-</td>"
+                fv = float(v)
+                return f"<td class='{delta_class(fv)}'>{fmt_signed_pct(fv)}</td>"
+
+            def _risk_badge(r_name):
+                if r_name == "매우높은위험":
+                    return "<span class='cat-badge cat-term'>매우높은위험</span>"
+                if r_name == "높은위험":
+                    return "<span class='cat-badge cat-stock'>높은위험</span>"
+                if r_name == "보통위험":
+                    return "<span class='cat-badge cat-fund'>보통위험</span>"
+                if r_name in ("낮은위험", "매우낮은위험"):
+                    return f"<span class='cat-badge cat-pen'>{html.escape(r_name)}</span>"
+                return f"<span class='cat-badge cat-rap'>{html.escape(r_name or '-')}</span>"
+
+            fl_html = """
+            <div class="pb-table-wrap">
+            <table class="pb-table">
+                <thead>
+                    <tr>
+                        <th>펀드명 / 운용사 · 클래스</th>
+                        <th>유형</th>
+                        <th>위험등급</th>
+                        <th>기준가</th>
+                        <th>1개월</th>
+                        <th>3개월</th>
+                        <th>6개월</th>
+                        <th>1년</th>
+                        <th>3년</th>
+                        <th>총보수</th>
+                        <th>규모(억)</th>
+                        <th>상세</th>
+                    </tr>
+                </thead>
+                <tbody>
+            """
+            for _, row in view_df.iterrows():
+                fname = html.escape(str(row["펀드명"]))
+                mng = html.escape(str(row["운용사"]))
+                cls_nm = html.escape(str(row["클래스구분"]))
+                itype = html.escape(str(row["투자유형"] or "-"))
+                nav_str = f"{float(row['기준가']):,.2f}" if pd.notna(row["기준가"]) else "-"
+                fee_str = f"{float(row['총보수(%)']):.2f}%" if pd.notna(row["총보수(%)"]) else "-"
+                aum_str = f"{float(row['설정액(억)']):,.0f}" if pd.notna(row["설정액(억)"]) else "-"
+                detail_url = html.escape(str(row["상세주소"]))
+
+                fl_html += f"""
+                <tr>
+                    <td class="left" style="min-width:250px;">
+                        <div style="font-weight:700; color:#0F2537; line-height:1.35;">{fname}</div>
+                        <div style="font-size:11.5px; color:#64748B; margin-top:2px;">{mng} · {cls_nm}</div>
+                    </td>
+                    <td class="center"><span class="cat-badge cat-rap">{itype}</span></td>
+                    <td class="center">{_risk_badge(str(row['위험등급']))}</td>
+                    <td>{nav_str}</td>
+                    {_fmt_opt_pct(row['1개월(%)'])}
+                    {_fmt_opt_pct(row['3개월(%)'])}
+                    {_fmt_opt_pct(row['6개월(%)'])}
+                    {_fmt_opt_pct(row['1년(%)'])}
+                    {_fmt_opt_pct(row['3년(%)'])}
+                    <td>{fee_str}</td>
+                    <td>{aum_str}</td>
+                    <td class="center"><a href="{detail_url}" target="_blank" style="color:#0F2537; font-weight:700; text-decoration:none; border:1px solid #CBD5E1; padding:4px 8px; border-radius:6px; font-size:12px;">보기</a></td>
+                </tr>
+                """
+            fl_html += "</tbody></table></div>"
+            render_html(fl_html)
+
+            # 최대 3개 펀드 성과 비교 섹션
+            render_html("<div style='height:20px;'></div>")
+            render_html('<div class="pb-section-title">선택 펀드 성과 비교 분석 (최대 3개)</div>')
+
+            fund_choices = view_df["펀드명"].dropna().unique().tolist()
+            selected_compare = st.multiselect(
+                "비교할 펀드를 최대 3개까지 선택하세요",
+                options=fund_choices,
+                default=fund_choices[:3] if len(fund_choices) >= 3 else fund_choices,
+                max_selections=3,
+                key="yuanta_fund_compare",
+            )
+
+            if selected_compare:
+                comp_df = view_df[view_df["펀드명"].isin(selected_compare)].drop_duplicates(subset=["펀드명"]).copy()
+                period_cols = ["1개월(%)", "3개월(%)", "6개월(%)", "1년(%)", "2년(%)", "3년(%)"]
+                melt_rows = []
+                for _, crow in comp_df.iterrows():
+                    short_nm = str(crow["펀드명"])
+                    short_nm = short_nm[:22] + ("..." if len(short_nm) > 22 else "")
+                    for pcol in period_cols:
+                        if pd.notna(crow.get(pcol)):
+                            melt_rows.append(
+                                {
+                                    "펀드명": short_nm,
+                                    "기간": pcol.replace("(%)", ""),
+                                    "수익률(%)": float(crow[pcol]),
+                                }
+                            )
+                if melt_rows:
+                    comp_plot_df = pd.DataFrame(melt_rows)
+                    fig_comp = px.bar(
+                        comp_plot_df,
+                        x="기간",
+                        y="수익률(%)",
+                        color="펀드명",
+                        barmode="group",
+                        text="수익률(%)",
+                        color_discrete_sequence=["#0F2537", "#C5A059", "#1A7443"],
+                        title="선택 펀드 기간별 수익률 비교 (%)",
+                    )
+                    fig_comp.update_traces(texttemplate="%{text:+.1f}%", textposition="outside")
+                    fig_comp.add_hline(y=0, line_dash="dash", line_color="#CBD5E1", line_width=1)
+                    style_plotly_layout(fig_comp, height=390, y_title="수익률 (%)")
+                    st.plotly_chart(fig_comp, width="stretch")
+
+                # 핵심 제원 비교표
+                cmp_html = """
+                <div class="pb-table-wrap">
+                <table class="pb-table">
+                    <thead>
+                        <tr>
+                            <th>펀드명</th>
+                            <th>운용사</th>
+                            <th>설정일</th>
+                            <th>규모(억)</th>
+                            <th>총보수</th>
+                            <th>선취수수료</th>
+                            <th>설정 이후 누적</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                """
+                for _, crow in comp_df.iterrows():
+                    aum_s = f"{float(crow['설정액(억)']):,.0f}억" if pd.notna(crow["설정액(억)"]) else "-"
+                    fee_s = f"{float(crow['총보수(%)']):.2f}%" if pd.notna(crow["총보수(%)"]) else "-"
+                    front_s = f"{float(crow['선취수수료(%)']):.2f}%" if pd.notna(crow["선취수수료(%)"]) else "-"
+                    cmp_html += f"""
+                    <tr>
+                        <td class="left"><b>{html.escape(str(crow['펀드명']))}</b></td>
+                        <td class="center">{html.escape(str(crow['운용사']))}</td>
+                        <td class="center">{html.escape(str(crow['설정일'] or '-'))}</td>
+                        <td>{aum_s}</td>
+                        <td>{fee_s}</td>
+                        <td>{front_s}</td>
+                        {_fmt_opt_pct(crow['설정후(%)'])}
+                    </tr>
+                    """
+                cmp_html += "</tbody></table></div>"
+                render_html(cmp_html)
