@@ -2251,6 +2251,15 @@ with tabs[4]:
             if not rep_filtered.empty:
                 view_df = rep_filtered
 
+        # 파생형 펀드 전체 자동 제외 (투자권유대행인 보수 대상 외 상품 제외)
+        deriv_mask = (
+            view_df["펀드명"].astype(str).str.contains("파생", na=False)
+            | view_df["투자유형"].astype(str).str.contains("파생", na=False)
+            | view_df["클래스구분"].astype(str).str.contains("파생", na=False)
+        )
+        excluded_deriv_cnt = int(deriv_mask.sum())
+        view_df = view_df[~deriv_mask].copy()
+
         if sel_fnd_tp_label == "연금펀드":
             pen_mask = view_df["클래스구분"].str.contains("연금", na=False) | view_df["펀드명"].str.contains("연금", na=False)
             view_df = view_df[pen_mask]
@@ -2288,7 +2297,7 @@ with tabs[4]:
         render_kpi_cards(
             [
                 ("유안타 검색 결과", f"{fund_total_cnt:,}건" if fund_total_cnt else f"{len(view_df):,}건", f"전체 약 {total_pages}페이지 중 {int(fund_page)}페이지", "accent-navy", ""),
-                ("현재 화면 표시", f"{len(view_df)}개 펀드", "대표클래스 기준" if rep_only else "전체 클래스 포함", "accent-gold", ""),
+                ("현재 화면 표시", f"{len(view_df)}개 펀드", f"{'대표클래스' if rep_only else '전체 클래스'} · 파생형 {excluded_deriv_cnt}건 제외", "accent-gold", ""),
                 ("목록 평균 1년 수익률", fmt_signed_pct(avg_1y) if not valid_1y.empty else "-", f"정렬: {selected_sort_label}", "accent-red" if avg_1y >= 0 else "accent-blue", kpi_value_class(avg_1y) if not valid_1y.empty else ""),
                 ("목록 최고 1년 수익률", fmt_signed_pct(best_1y_val) if not valid_1y.empty else "-", best_1y_name, "accent-red" if best_1y_val >= 0 else "accent-blue", kpi_value_class(best_1y_val) if not valid_1y.empty else ""),
             ]
