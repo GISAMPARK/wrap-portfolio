@@ -692,6 +692,23 @@ def load_rap_data():
     ]
     df = _clean_numeric_cols(df, cols)
 
+    if {"평가자산", "투자원금"}.issubset(df.columns):
+        df["원금대비수익률(%)"] = df.apply(
+            lambda r: round(calc_net_return(float(r["평가자산"]), float(r["투자원금"])), 2),
+            axis=1,
+        )
+    if "평가자산" in df.columns:
+        df["수익률(%)"] = df.apply(
+            lambda r: round(
+                calc_net_return(
+                    float(r["평가자산"]),
+                    float(r["총투자금"]) if ("총투자금" in df.columns and float(r.get("총투자금", 0)) > 0) else float(r.get("투자원금", 0)),
+                ),
+                2,
+            ),
+            axis=1,
+        )
+
     if "날짜" in df.columns:
         df["날짜"] = pd.to_datetime(df["날짜"], errors="coerce")
     return df
@@ -1151,12 +1168,12 @@ total_aum_ret = calc_net_return(total_aum, total_aum_prin)
 total_client_cnt = int(active_accounts_df["고객명"].nunique()) if not active_accounts_df.empty else 0
 total_active_acc_cnt = len(active_accounts_df)
 
-# 좌측 사이드바용 자산군별 수익률 (연금저축 / 국내 랩어카운트 / 미국 랩어카운트)
+# 좌측 사이드바용 자산군별 수익률 (연금저축·IRP / 국내 랩어카운트 / 미국 랩어카운트)
 if not active_accounts_df.empty:
-    pen_active_df = active_accounts_df[active_accounts_df["자산군"] == "연금저축"]
+    pen_irp_active_df = active_accounts_df[active_accounts_df["자산군"].isin(["연금저축", "IRP"])]
     pen_sidebar_ret = (
-        calc_net_return(float(pen_active_df["평가금액"].sum()), float(pen_active_df["투자원금"].sum()))
-        if not pen_active_df.empty
+        calc_net_return(float(pen_irp_active_df["평가금액"].sum()), float(pen_irp_active_df["투자원금"].sum()))
+        if not pen_irp_active_df.empty
         else None
     )
 else:
@@ -1164,24 +1181,25 @@ else:
 
 kr_rap_ret, us_rap_ret = None, None
 if not df_rap.empty and "계좌명" in df_rap.columns:
-    rap_active_sb = (
-        df_rap[df_rap["비고"].astype(str).str.strip() != "해지"].copy()
-        if "비고" in df_rap.columns
-        else df_rap.copy()
+    rap_latest_all = df_rap.sort_values("날짜").groupby(["고객명", "계좌명"]).tail(1).copy()
+    rap_latest_sb = (
+        rap_latest_all[rap_latest_all["비고"].astype(str).str.strip() != "해지"].copy()
+        if "비고" in rap_latest_all.columns
+        else rap_latest_all.copy()
     )
-    if not rap_active_sb.empty:
-        rap_latest_sb = rap_active_sb.sort_values("날짜").groupby(["고객명", "계좌명"]).tail(1).copy()
-        if "수익률(%)" not in rap_latest_sb.columns:
-            rap_latest_sb["수익률(%)"] = rap_latest_sb.apply(
-                lambda r: calc_net_return(float(r.get("평가자산", 0)), float(r.get("투자원금", 0))),
-                axis=1,
-            )
+    if not rap_latest_sb.empty:
+        def _rap_weighted_ret(sub_df):
+            if sub_df.empty:
+                return None
+            eval_sum = float(sub_df["평가자산"].sum()) if "평가자산" in sub_df.columns else 0.0
+            base_col = "총투자금" if ("총투자금" in sub_df.columns and float(sub_df["총투자금"].sum()) > 0) else "투자원금"
+            base_sum = float(sub_df[base_col].sum()) if base_col in sub_df.columns else 0.0
+            return calc_net_return(eval_sum, base_sum) if base_sum > 0 else None
+
         kr_rows = rap_latest_sb[rap_latest_sb["계좌명"].astype(str).str.contains("국내", na=False)]
         us_rows = rap_latest_sb[rap_latest_sb["계좌명"].astype(str).str.contains("미국", na=False)]
-        if not kr_rows.empty:
-            kr_rap_ret = float(kr_rows["수익률(%)"].mean())
-        if not us_rows.empty:
-            us_rap_ret = float(us_rows["수익률(%)"].mean())
+        kr_rap_ret = _rap_weighted_ret(kr_rows)
+        us_rap_ret = _rap_weighted_ret(us_rows)
 
 
 def _sidebar_ret_html(val):
@@ -1218,7 +1236,7 @@ with st.sidebar:
         <div class="sidebar-stat">
             <div class="sidebar-stat-label" style="margin-bottom:8px;">주요 운용 수익률 현황</div>
             <div style="display:flex; justify-content:space-between; align-items:center; padding:5px 0; border-bottom:1px solid rgba(255,255,255,0.08); font-size:13.5px;">
-                <span style="color:#CBD5E1 !important;">연금저축 수익률</span>
+                <span style="color:#CBD5E1 !important;">연금저축 · IRP</span>
                 {_sidebar_ret_html(pen_sidebar_ret)}
             </div>
             <div style="display:flex; justify-content:space-between; align-items:center; padding:5px 0; border-bottom:1px solid rgba(255,255,255,0.08); font-size:13.5px;">
@@ -1803,9 +1821,13 @@ with tabs[2]:
     render_html('<div class="pb-section-title">가입 연도 및 투자 전략별 랩어카운트 평균 수익률</div>')
 
     if not df_rap.empty and "수익률(%)" in df_rap.columns:
-        active_rap = df_rap[df_rap["비고"].astype(str).str.strip() != "해지"].copy() if "비고" in df_rap.columns else df_rap.copy()
-        if not active_rap.empty and "투자시작일" in active_rap.columns:
-            latest_rap = active_rap.sort_values("날짜").groupby(["고객명", "계좌명"]).tail(1).copy()
+        latest_all_rap = df_rap.sort_values("날짜").groupby(["고객명", "계좌명"]).tail(1).copy()
+        latest_rap = (
+            latest_all_rap[latest_all_rap["비고"].astype(str).str.strip() != "해지"].copy()
+            if "비고" in latest_all_rap.columns
+            else latest_all_rap.copy()
+        )
+        if not latest_rap.empty and "투자시작일" in latest_rap.columns:
             latest_rap["가입연도"] = latest_rap["투자시작일"].astype(str).str.strip().str[:4] + "년"
 
             rap_eval_sum = float(latest_rap["평가자산"].sum()) if "평가자산" in latest_rap.columns else 0.0
