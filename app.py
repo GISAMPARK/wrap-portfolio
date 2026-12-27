@@ -4,12 +4,77 @@ import plotly.express as px
 import yfinance as yf
 from functools import reduce
 
-st.set_page_config(layout="wide", page_title="VVIP 종합 자산관리 대시보드", page_icon="logo.png")
+st.set_page_config(layout="wide", page_title="종합 자산관리 대시보드", page_icon="logo.png")
 
-# 👇 스마트폰 바탕화면 앱 아이콘 강제 적용을 위한 HTML 주입 👇
+# 👇 스마트폰 바탕화면 앱 아이콘 및 고급 상단 테마 CSS 적용 👇
 st.markdown("""
     <link rel="apple-touch-icon" href="logo.png">
     <link rel="icon" type="image/png" sizes="192x192" href="logo.png">
+    <style>
+        .main-hero {
+            background: linear-gradient(135deg, #0F1E36 0%, #1A3358 55%, #244775 100%);
+            border-radius: 16px;
+            padding: 32px 36px;
+            margin-bottom: 20px;
+            box-shadow: 0 10px 28px rgba(15, 30, 54, 0.16);
+            border-left: 6px solid #C8A96A;
+            position: relative;
+            overflow: hidden;
+        }
+        .main-hero::after {
+            content: "";
+            position: absolute;
+            top: -40px;
+            right: -40px;
+            width: 220px;
+            height: 220px;
+            background: radial-gradient(circle, rgba(200, 169, 106, 0.18) 0%, rgba(200, 169, 106, 0) 70%);
+            pointer-events: none;
+        }
+        .main-hero-kicker {
+            color: #D8BE84;
+            font-size: 13px;
+            font-weight: 600;
+            letter-spacing: 0.12em;
+            margin-bottom: 8px;
+        }
+        .main-hero-title {
+            color: #FFFFFF;
+            font-size: 30px;
+            font-weight: 700;
+            margin: 0 0 8px 0;
+            letter-spacing: -0.02em;
+        }
+        .main-hero-sub {
+            color: rgba(255, 255, 255, 0.78);
+            font-size: 15px;
+            margin: 0;
+        }
+        .login-card {
+            background: linear-gradient(135deg, #0F1E36 0%, #1B365D 100%);
+            border-radius: 16px;
+            padding: 28px 32px;
+            margin-bottom: 18px;
+            border-left: 5px solid #C8A96A;
+            box-shadow: 0 8px 24px rgba(15, 30, 54, 0.15);
+        }
+        .login-card h2 {
+            color: #FFFFFF;
+            margin: 0 0 6px 0;
+            font-size: 24px;
+        }
+        .login-card p {
+            color: rgba(255, 255, 255, 0.8);
+            margin: 0;
+            font-size: 14px;
+        }
+        div[data-testid="stMetric"] {
+            background-color: #F8FAFC;
+            border: 1px solid #E6ECF5;
+            border-radius: 12px;
+            padding: 14px 16px;
+        }
+    </style>
 """, unsafe_allow_html=True)
 # ==========================================
 # 🔒 프라이빗 보안: 비밀번호 잠금 기능
@@ -21,10 +86,14 @@ if not st.session_state["authenticated"]:
     st.markdown("<br><br><br>", unsafe_allow_html=True)
     col1, col2, col3 = st.columns([1, 2, 1])
     with col2:
-        st.title("🔒 VVIP 프라이빗 자산관리")
-        st.write("안전한 고객 데이터 관리를 위해 비밀번호를 입력해 주세요.")
+        st.markdown("""
+            <div class="login-card">
+                <h2>종합 자산관리 대시보드</h2>
+                <p>안전한 고객 자산 현황 열람을 위해 비밀번호를 입력해 주세요.</p>
+            </div>
+        """, unsafe_allow_html=True)
         pwd = st.text_input("비밀번호", type="password")
-        if st.button("입장하기"):
+        if st.button("입장하기", use_container_width=True):
             if pwd == "0311":
                 st.session_state["authenticated"] = True
                 st.rerun()  
@@ -309,7 +378,13 @@ def load_isa_data():
 # ==========================================
 # 🖥️ 메인 화면 구성
 # ==========================================
-st.title("👑 VVIP 종합 자산관리 대시보드")
+st.markdown("""
+    <div class="main-hero">
+        <div class="main-hero-kicker">맞춤형 자산관리 리포트</div>
+        <div class="main-hero-title">종합 자산관리 대시보드</div>
+        <div class="main-hero-sub">고객별 통합 포트폴리오 · 계좌별 수익률 추이 · 주요 증시 현황</div>
+    </div>
+""", unsafe_allow_html=True)
 
 df_rap = load_rap_data()
 df_pen = load_pension_sheet(PENSION_SHEET_GID, "연금저축")
@@ -337,7 +412,7 @@ with col_us:
     u2.metric(label="나스닥", value=f"{market_data['나스닥'][0]:,.2f}", delta=f"{market_data['나스닥'][1]:.2f}%")
 st.markdown("---")
 
-tab_titles = ["🔍 VVIP 고객 포트폴리오 검색", "🏆 랩어카운트 평균수익률", "🏢 본사 대표계좌 운용성과"]
+tab_titles = ["🔍 고객 포트폴리오 검색", "🏆 랩어카운트 평균수익률", "🏢 본사 대표계좌 운용성과"]
 tabs = st.tabs(tab_titles)
 
 with tabs[0]:
@@ -448,7 +523,7 @@ with tabs[0]:
         total_asset = total_rap_asset + total_isa_asset + total_pen_asset + total_irp_asset + total_stock_asset + total_fund_asset
         total_prin = total_rap_prin + total_isa_prin + total_pen_prin + total_irp_prin + total_stock_prin + total_fund_prin
         
-        st.markdown(f"## 👑 {safe_client_name} 고객님 종합 자산 브리핑")
+        st.markdown(f"## {safe_client_name} 고객님 종합 자산 현황")
         
         c_title1, c_title2 = st.columns([1, 1])
         with c_title1:
