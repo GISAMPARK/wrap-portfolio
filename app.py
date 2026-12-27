@@ -952,11 +952,12 @@ with tabs[0]:
         with sub_tabs[6]:
             if not c_ins_con.empty:
                 active_ins = c_ins_con[c_ins_con.get('상태', '유지').astype(str).str.strip() != '해지'] if '상태' in c_ins_con.columns else c_ins_con
-                total_premium = active_ins['월보험료'].sum() if '월보험료' in active_ins.columns else 0
+                non_silson = active_ins[~active_ins['상품명'].astype(str).str.contains('실손|실비', na=False)] if '상품명' in active_ins.columns else active_ins
+                total_premium = non_silson['월보험료'].sum() if '월보험료' in non_silson.columns else 0
                 
                 ic1, ic2 = st.columns(2)
                 ic1.metric("유지 중인 보장성보험", f"{len(active_ins)}건")
-                ic2.metric("월 총 보험료 합계", f"{total_premium:,.0f}원")
+                ic2.metric("월 총 보험료 (실손 제외)", f"{total_premium:,.0f}원")
                 
                 st.markdown("#### 📋 보유 보험 계약 목록")
                 ins_html = '''
@@ -981,6 +982,8 @@ with tabs[0]:
                     start_d = str(row.get('가입일', ''))
                     term_str = str(row.get('납입/만기', ''))
                     prem = float(row.get('월보험료', 0) or 0)
+                    is_silson = ('실손' in prod) or ('실비' in prod)
+                    prem_str = "갱신형(미표기)" if (is_silson or prem <= 0) else f"{prem:,.0f}원"
                     stat = str(row.get('상태', '유지'))
                     pol_url = str(row.get('증권링크', '')).strip()
                     trm_url = str(row.get('약관링크', '')).strip()
@@ -996,7 +999,7 @@ with tabs[0]:
                     ins_html += f"<td style='padding:10px; border-bottom:1px solid #eaeaea; text-align:left;'>{prod}</td>"
                     ins_html += f"<td style='padding:10px; border-bottom:1px solid #eaeaea;'>{start_d}</td>"
                     ins_html += f"<td style='padding:10px; border-bottom:1px solid #eaeaea;'>{term_str}</td>"
-                    ins_html += f"<td style='padding:10px; border-bottom:1px solid #eaeaea; font-weight:bold;'>{prem:,.0f}원</td>"
+                    ins_html += f"<td style='padding:10px; border-bottom:1px solid #eaeaea; font-weight:bold;'>{prem_str}</td>"
                     ins_html += f"<td style='padding:10px; border-bottom:1px solid #eaeaea;'>{stat}</td>"
                     ins_html += f"<td style='padding:10px; border-bottom:1px solid #eaeaea;'>{link_html}</td></tr>"
                 ins_html += "</tbody></table><br>"
