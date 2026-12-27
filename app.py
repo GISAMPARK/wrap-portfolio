@@ -425,13 +425,9 @@ def load_ins_analysis():
         if '고객명' in df.columns:
             df['고객명'] = df['고객명'].apply(lambda x: str(x).strip())
             df = df[(df['고객명'] != '') & (df['고객명'] != 'nan') & (df['고객명'] != 'None')]
-        if '구분' in df.columns:
-            df['구분'] = df['구분'].fillna('보장분석 후').astype(str).str.strip()
-        for c in ['암진단비(만원)', '뇌진단비(만원)', '심장진단비(만원)', '암수술비(만원)', '뇌수술비(만원)', '심장수술비(만원)', '질병1종(만원)', '질병2종(만원)', '질병3종(만원)', '질병4종(만원)', '질병5종(만원)']:
+        for c in ['보장구분', '보장내용', '현재보장금액']:
             if c in df.columns:
-                df[c] = pd.to_numeric(df[c].astype(str).str.replace(r'[^0-9.-]', '', regex=True), errors='coerce').fillna(0)
-        if '수술비합산기준' in df.columns:
-            df['수술비합산기준'] = df['수술비합산기준'].fillna('').astype(str).str.strip()
+                df[c] = df[c].fillna('').astype(str).str.strip()
         return df
     except:
         return pd.DataFrame()
@@ -991,142 +987,65 @@ with tabs[0]:
                 ic2.metric("월 총 보험료 (실손 제외)", f"{total_premium:,.0f}원")
             st.markdown("---")
 
-            # 🔷 육각형 보장분석 레이더 그래프 + 3대질병 요약표
-            if not c_ins_ana.empty:
-                st.markdown("#### 🔷 3대 질병 진단비 · 수술비 육각형 보장분석")
-                col_hex, col_cov_tbl = st.columns([1.15, 1.15])
+            # 📋 현재 기준 보장분석 요약표 (보장구분별 깔끔한 병합 테이블)
+            if not c_ins_ana.empty and '보장내용' in c_ins_ana.columns:
+                st.markdown(f"#### 📋 {safe_client_name} 고객님 보장분석 (현재 보장 기준)")
+                cat_colors = {
+                    "상속": "#F1F5F9",
+                    "의료비": "#E0F2FE",
+                    "3대질병": "#FEE2E2",
+                    "수술비": "#FEF3C7",
+                    "입원비": "#ECFDF5",
+                    "상해": "#F3E8FF",
+                    "운전자": "#E2E8F0",
+                    "배상": "#E0E7FF",
+                    "기타": "#F8FAFC",
+                    "보험료": "#DBEAFE",
+                    "부담보": "#FFEDD5"
+                }
+                rows_list = c_ins_ana.to_dict('records')
+                # 연속된 동일 보장구분 rowspan 계산
+                rowspans = []
+                i = 0
+                while i < len(rows_list):
+                    cat = rows_list[i].get('보장구분', '')
+                    j = i + 1
+                    while j < len(rows_list) and rows_list[j].get('보장구분', '') == cat:
+                        j += 1
+                    rowspans.append(j - i)
+                    for _ in range(j - i - 1):
+                        rowspans.append(0)
+                    i = j
 
-                radar_cols = ['암진단비(만원)', '뇌진단비(만원)', '심장진단비(만원)', '암수술비(만원)', '뇌수술비(만원)', '심장수술비(만원)']
-                radar_labels = ['암 진단비', '뇌 진단비', '심장 진단비', '암 수술비', '뇌 수술비', '심장 수술비']
-
-                before_df = c_ins_ana[c_ins_ana['구분'].str.contains('전', na=False)]
-                after_df = c_ins_ana[~c_ins_ana['구분'].str.contains('전', na=False)]
-
-                max_val = 0
-                fig_hex = go.Figure()
-
-                if not before_df.empty:
-                    b_row = before_df.iloc[-1]
-                    b_vals = [float(b_row.get(c, 0) or 0) for c in radar_cols]
-                    max_val = max(max_val, max(b_vals))
-                    fig_hex.add_trace(go.Scatterpolar(
-                        r=b_vals + [b_vals[0]],
-                        theta=radar_labels + [radar_labels[0]],
-                        fill='toself',
-                        name='보장분석 전',
-                        line=dict(color='#94A3B8', width=2, dash='dot'),
-                        fillcolor='rgba(148, 163, 184, 0.22)',
-                        hovertemplate="<b>%{theta}</b><br>보장분석 전: <b>%{r:,.0f}만원</b><extra></extra>"
-                    ))
-
-                if not after_df.empty:
-                    a_row = after_df.iloc[-1]
-                    a_vals = [float(a_row.get(c, 0) or 0) for c in radar_cols]
-                    max_val = max(max_val, max(a_vals))
-                    fig_hex.add_trace(go.Scatterpolar(
-                        r=a_vals + [a_vals[0]],
-                        theta=radar_labels + [radar_labels[0]],
-                        fill='toself',
-                        name='보장분석 후 (현재)',
-                        line=dict(color='#1B365D', width=3),
-                        fillcolor='rgba(27, 54, 93, 0.28)',
-                        hovertemplate="<b>%{theta}</b><br>보장분석 후: <b>%{r:,.0f}만원</b><extra></extra>"
-                    ))
-
-                axis_max = max(5000, int(((max_val // 1000) + 1) * 1000))
-                fig_hex.update_layout(
-                    polar=dict(
-                        gridshape='linear',
-                        radialaxis=dict(visible=True, range=[0, axis_max], ticksuffix="만", gridcolor="#E2E8F0"),
-                        angularaxis=dict(tickfont=dict(size=14, color="#0F1E36"))
-                    ),
-                    showlegend=True,
-                    legend=dict(orientation="h", yanchor="bottom", y=-0.18, xanchor="center", x=0.5, font=dict(size=14)),
-                    margin=dict(t=40, b=60, l=50, r=50),
-                    height=430
-                )
-
-                with col_hex:
-                    st.plotly_chart(fig_hex, use_container_width=True)
-
-                with col_cov_tbl:
-                    st.markdown("##### 📊 3대 질병 핵심 보장 비교 (단위: 만원)")
-                    has_before = not before_df.empty
-                    has_after = not after_df.empty
-                    b_vals_tbl = [float(before_df.iloc[-1].get(c, 0) or 0) for c in radar_cols] if has_before else [None]*6
-                    a_vals_tbl = [float(after_df.iloc[-1].get(c, 0) or 0) for c in radar_cols] if has_after else [None]*6
-
-                    cov_html = '''
-                    <div style="padding-top: 10px;">
-                    <table style="width: 100%; text-align: center; border-collapse: collapse; font-size: 16px; font-family: 'Malgun Gothic', sans-serif;">
-                        <thead>
-                            <tr style="background-color: #f0f2f6; border-bottom: 2px solid #1B365D;">
-                                <th style="padding: 12px;">보장 항목</th>
-                    '''
-                    if has_before:
-                        cov_html += '<th style="padding: 12px; color:#64748B;">보장분석 전</th>'
-                    if has_after:
-                        cov_html += '<th style="padding: 12px; color:#1B365D;">보장분석 후 (현재)</th>'
-                    cov_html += '</tr></thead><tbody>'
-
-                    for i, lbl in enumerate(radar_labels):
-                        cov_html += f"<tr><td style='padding: 12px; border-bottom: 1px solid #eaeaea; font-weight: bold;'>{lbl}</td>"
-                        if has_before:
-                            bv = b_vals_tbl[i]
-                            cov_html += f"<td style='padding: 12px; border-bottom: 1px solid #eaeaea; color:#64748B;'>{bv:,.0f}만원</td>"
-                        if has_after:
-                            av = a_vals_tbl[i]
-                            diff_badge = ""
-                            if has_before and b_vals_tbl[i] is not None and av != b_vals_tbl[i]:
-                                diff = av - b_vals_tbl[i]
-                                color_d = "#CD2E3A" if diff > 0 else "#1F77B4"
-                                sign_d = "+" if diff > 0 else ""
-                                diff_badge = f" <span style='font-size:13px; color:{color_d};'>({sign_d}{diff:,.0f}만)</span>"
-                            cov_html += f"<td style='padding: 12px; border-bottom: 1px solid #eaeaea; font-weight: bold; color:#0F1E36;'>{av:,.0f}만원{diff_badge}</td>"
-                        cov_html += "</tr>"
-                    cov_html += "</tbody></table></div>"
-                    st.markdown(cov_html, unsafe_allow_html=True)
-                
-                # 합산 기준 시각 카드 & 질병 1~5종 수술비 카드
-                latest_ana = after_df.iloc[-1] if not after_df.empty else before_df.iloc[-1]
-                note_sum = str(latest_ana.get('수술비합산기준', '')).strip()
-                if note_sum:
-                    st.markdown("##### 💡 3대 질병 수술비 합산 내역 (약관 중복 보장 기준)")
-                    if ";;" in note_sum:
-                        card_parts = [p.strip() for p in note_sum.split(";;") if p.strip()]
-                        card_cols = st.columns(len(card_parts))
-                        accent_colors = ["#CD2E3A", "#1B365D", "#D97706"]
-                        for idx, part in enumerate(card_parts):
-                            if "=" in part:
-                                head_str, body_str = part.split("=", 1)
-                                if ":" in head_str:
-                                    c_title, c_total = head_str.split(":", 1)
-                                else:
-                                    c_title, c_total = head_str, ""
-                                items = [it.strip() for it in body_str.split("|") if it.strip()]
-                                ac = accent_colors[idx % len(accent_colors)]
-                                li_html = "".join([f"<li style='margin-bottom:4px; color:#334155;'>{it}</li>" for it in items])
-                                card_html = f'''
-                                <div style="background:#F8FAFC; border:1px solid #E2E8F0; border-top:4px solid {ac}; border-radius:10px; padding:14px 16px; height:100%; font-family:'Malgun Gothic',sans-serif;">
-                                    <div style="font-size:15px; font-weight:bold; color:#0F1E36; margin-bottom:4px;">{c_title.strip()}</div>
-                                    <div style="font-size:18px; font-weight:bold; color:{ac}; margin-bottom:10px;">{c_total.strip()}</div>
-                                    <ul style="margin:0; padding-left:18px; font-size:14px; line-height:1.55;">{li_html}</ul>
-                                </div>
-                                '''
-                                with card_cols[idx]:
-                                    st.markdown(card_html, unsafe_allow_html=True)
-                        st.markdown("<br>", unsafe_allow_html=True)
-                    else:
-                        st.info(f"💡 **수술비 약관 합산 기준**: {note_sum}")
-                
-                종_cols = ['질병1종(만원)', '질병2종(만원)', '질병3종(만원)', '질병4종(만원)', '질병5종(만원)']
-                if all(c in c_ins_ana.columns for c in 종_cols):
-                    종_vals = [float(latest_ana.get(c, 0) or 0) for c in 종_cols]
-                    if sum(종_vals) > 0:
-                        st.markdown("##### 🏥 질병 1~5종 수술비")
-                        zc = st.columns(5)
-                        for idx, (lbl_z, val_z) in enumerate(zip(['1종 수술비', '2종 수술비', '3종 수술비', '4종 수술비', '5종 수술비'], 종_vals)):
-                            zc[idx].metric(lbl_z, f"{val_z:,.0f}만원")
+                ana_html = '''
+                <div style="border: 1px solid #CBD5E1; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 14px rgba(15, 30, 54, 0.06); margin-bottom: 18px;">
+                <table style="width: 100%; border-collapse: collapse; font-size: 15px; font-family: 'Malgun Gothic', sans-serif;">
+                    <thead>
+                        <tr style="background: linear-gradient(90deg, #0F1E36 0%, #1B365D 100%); color: #FFFFFF;">
+                            <th style="padding: 13px 14px; width: 13%; text-align: center; font-weight: 700;">보장구분</th>
+                            <th style="padding: 13px 16px; width: 27%; text-align: left; font-weight: 700;">보장내용</th>
+                            <th style="padding: 13px 18px; width: 60%; text-align: left; font-weight: 700;">현재 보장금액</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                '''
+                for idx_r, row_a in enumerate(rows_list):
+                    cat = row_a.get('보장구분', '')
+                    item = row_a.get('보장내용', '')
+                    val = row_a.get('현재보장금액', '-')
+                    bg_cat = cat_colors.get(cat, "#F8FAFC")
+                    is_empty_val = (val in ['', '-', 'X', '미가입 (-)'])
+                    val_color = "#94A3B8" if is_empty_val else ("#CD2E3A" if cat in ['3대질병', '보험료'] else "#0F1E36")
+                    val_weight = "normal" if is_empty_val else "700"
+                    border_top = "2px solid #CBD5E1" if (rowspans[idx_r] > 0 and idx_r > 0) else "1px solid #E2E8F0"
+                    ana_html += f"<tr style='border-top: {border_top}; background-color: #FFFFFF;'>"
+                    if rowspans[idx_r] > 0:
+                        ana_html += f"<td rowspan='{rowspans[idx_r]}' style='padding: 11px 10px; text-align: center; font-weight: 700; color: #0F1E36; background-color: {bg_cat}; border-right: 1px solid #CBD5E1; vertical-align: middle;'>{cat}</td>"
+                    ana_html += f"<td style='padding: 11px 16px; font-weight: 600; color: #334155; border-right: 1px solid #F1F5F9;'>{item}</td>"
+                    ana_html += f"<td style='padding: 11px 18px; font-weight: {val_weight}; color: {val_color}; line-height: 1.5;'>{val}</td>"
+                    ana_html += "</tr>"
+                ana_html += "</tbody></table></div>"
+                st.markdown(ana_html, unsafe_allow_html=True)
                 st.markdown("---")
 
             terms_link_map = {}
