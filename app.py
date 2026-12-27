@@ -1087,11 +1087,37 @@ with tabs[0]:
                     cov_html += "</tbody></table></div>"
                     st.markdown(cov_html, unsafe_allow_html=True)
                 
-                # 합산 기준 안내 & 질병 1~5종 수술비 카드
+                # 합산 기준 시각 카드 & 질병 1~5종 수술비 카드
                 latest_ana = after_df.iloc[-1] if not after_df.empty else before_df.iloc[-1]
                 note_sum = str(latest_ana.get('수술비합산기준', '')).strip()
                 if note_sum:
-                    st.info(f"💡 **수술비 약관 합산 기준**: {note_sum}")
+                    st.markdown("##### 💡 3대 질병 수술비 합산 내역 (약관 중복 보장 기준)")
+                    if ";;" in note_sum:
+                        card_parts = [p.strip() for p in note_sum.split(";;") if p.strip()]
+                        card_cols = st.columns(len(card_parts))
+                        accent_colors = ["#CD2E3A", "#1B365D", "#D97706"]
+                        for idx, part in enumerate(card_parts):
+                            if "=" in part:
+                                head_str, body_str = part.split("=", 1)
+                                if ":" in head_str:
+                                    c_title, c_total = head_str.split(":", 1)
+                                else:
+                                    c_title, c_total = head_str, ""
+                                items = [it.strip() for it in body_str.split("|") if it.strip()]
+                                ac = accent_colors[idx % len(accent_colors)]
+                                li_html = "".join([f"<li style='margin-bottom:4px; color:#334155;'>{it}</li>" for it in items])
+                                card_html = f'''
+                                <div style="background:#F8FAFC; border:1px solid #E2E8F0; border-top:4px solid {ac}; border-radius:10px; padding:14px 16px; height:100%; font-family:'Malgun Gothic',sans-serif;">
+                                    <div style="font-size:15px; font-weight:bold; color:#0F1E36; margin-bottom:4px;">{c_title.strip()}</div>
+                                    <div style="font-size:18px; font-weight:bold; color:{ac}; margin-bottom:10px;">{c_total.strip()}</div>
+                                    <ul style="margin:0; padding-left:18px; font-size:14px; line-height:1.55;">{li_html}</ul>
+                                </div>
+                                '''
+                                with card_cols[idx]:
+                                    st.markdown(card_html, unsafe_allow_html=True)
+                        st.markdown("<br>", unsafe_allow_html=True)
+                    else:
+                        st.info(f"💡 **수술비 약관 합산 기준**: {note_sum}")
                 
                 종_cols = ['질병1종(만원)', '질병2종(만원)', '질병3종(만원)', '질병4종(만원)', '질병5종(만원)']
                 if all(c in c_ins_ana.columns for c in 종_cols):
@@ -1151,19 +1177,127 @@ with tabs[0]:
                 st.markdown(ins_html, unsafe_allow_html=True)
                 st.markdown("---")
 
-            st.markdown("#### 🔍 질병명 · 수술명 보상 특약 검색")
-            st.caption("수술비·진단비 청구 시 질병명이나 수술명을 입력하면, 가입된 특약과 약관 기준 보상 가능 담보를 바로 찾아줍니다.")
+            st.markdown("#### 🔍 질병명 · 수술명 스마트 보상 특약 검색")
+            st.caption("구체적인 시술명이나 질병명(예: 스텐트삽입수술, 대장용종, 코일색전술, 백내장, 맹장, 자궁근종, 디스크, 암 등)을 입력하면 약관 기준 해당 질환과 보상 가능 특약·제외 주의사항까지 상세히 찾아줍니다.")
 
             sc1, sc2 = st.columns([3, 1])
             with sc1:
                 query = st.text_input(
-                    "질병명 또는 수술명 검색",
-                    placeholder="예: 용종, 백내장, 치핵, 맹장, 자궁근종, 골절, 디스크, 암, 뇌졸중 등",
+                    "질병명 또는 수술·시술명 검색",
+                    placeholder="예: 스텐트삽입수술, 코일색전술, 대장용종, 백내장, 맹장, 담석, 자궁근종, 디스크, 암, 골절 등",
                     key=f"ins_claim_search_{client}"
                 ).strip()
             with sc2:
                 st.markdown("<br>", unsafe_allow_html=True)
                 surgery_only = st.checkbox("수술 특약만 보기", value=False, key=f"ins_surg_only_{client}")
+
+            MEDICAL_CLAIM_RULES = [
+                {
+                    "triggers": ["스텐트", "관상동맥성형", "풍선확장", "혈관성형", "관상동맥중재"],
+                    "title": "스텐트 삽입술 / 혈관성형술 (비관혈 혈관 시술)",
+                    "guide": "주로 **허혈성심장질환(협심증·심근경색)** 또는 **뇌혈관질환(뇌경색·경동맥협착)** 치료를 위한 **비관혈 혈관 시술**입니다. 보통 **뇌혈관·허혈성심장 수술비, 5대질환(비관혈 포함), 64대(7대)질병수술비, 질병 3종수술비, 질병수술비, 실손**에서 중복 보장을 검토하며, **관혈전용 특약(32대 관혈 등)은 비관혈 시술이라 제외**될 수 있습니다.",
+                    "expand": ["스텐트", "뇌혈관질환수술", "허혈성심장질환수술", "5대질환", "7대질병", "질병 1~5종", "질병수술비", "기본형 실손"],
+                    "non_open_surgery": True
+                },
+                {
+                    "triggers": ["코일", "색전술", "클립", "결찰술", "뇌동맥류", "뇌출혈수술", "뇌경색수술", "개두술"],
+                    "title": "뇌혈관질환 수술 · 시술 (코일색전술 / 클립결찰술 등)",
+                    "guide": "**뇌혈관질환(뇌동맥류·뇌출혈·뇌경색)** 치료 목적의 수술·시술입니다. **뇌혈관질환수술비, 5대질환수술비, 64대(7대)질병수술비, 질병 3종(개두술 시 5종), 질병수술비, 실손** 보장을 검토합니다. (코일색전술은 비관혈 시술로 관혈전용 특약 제외 여부 확인)",
+                    "expand": ["뇌혈관질환", "5대질환", "7대질병", "질병 1~5종", "질병수술비", "기본형 실손", "납입면제"],
+                    "non_open_surgery": True
+                },
+                {
+                    "triggers": ["용종", "폴립", "내시경절제", "대장내시경", "위내시경", "점막절제"],
+                    "title": "소화기 용종 제거술 (대장용종 · 위용종 내시경 절제)",
+                    "guide": "조직검사 결과 **양성신생물(D12·D13 등)**이면 **질병수술비, 질병 1~5종(보통 1~2종), 64대(다빈도38대)질병수술비, 실손** 보장을 검토합니다. (비관혈 내시경 시술이므로 관혈전용 특약은 제외 / 만약 제자리암·점막내암 판정 시 **유사암진단비·암수술비·납입면제**까지 추가 검토!)",
+                    "expand": ["용종", "다빈도38대", "질병 1~5종", "질병수술비", "기본형 실손", "유사암"],
+                    "non_open_surgery": True
+                },
+                {
+                    "triggers": ["백내장", "수정체", "인공수정체", "다초점"],
+                    "title": "백내장 수술 (수정체 적출 및 인공수정체 삽입술)",
+                    "guide": "**백내장 전용 수술비, 질병수술비, 질병 1~5종(보통 1종), 실손(입·통원 기준 확인)** 보장을 검토합니다.",
+                    "expand": ["백내장", "질병 1~5종", "질병수술비", "기본형 실손"],
+                    "non_open_surgery": False
+                },
+                {
+                    "triggers": ["치핵", "치질", "치루", "항문"],
+                    "title": "치핵 · 항문 질환 수술",
+                    "guide": "**64대(치핵)수술비, 질병수술비, 질병 1~5종(보통 1종), 실손** 보장을 검토합니다.",
+                    "expand": ["치핵", "질병 1~5종", "질병수술비", "기본형 실손"],
+                    "non_open_surgery": False
+                },
+                {
+                    "triggers": ["맹장", "충수염", "충수절제"],
+                    "title": "급성 충수염 (맹장) 수술",
+                    "guide": "**질병수술비, 질병 1~5종(보통 2종), 64대(다빈도38대-특정장질환), 실손** 보장을 검토합니다.",
+                    "expand": ["충수염", "다빈도38대", "질병 1~5종", "질병수술비", "기본형 실손"],
+                    "non_open_surgery": False
+                },
+                {
+                    "triggers": ["담석", "담낭", "쓸개", "담도"],
+                    "title": "담석증 · 담낭절제술",
+                    "guide": "**64대(다빈도38대), 질병 1~5종(보통 2~3종), 질병수술비, 실손** 보장을 검토합니다. (개복 관혈수술 시 32대 관혈수술비 추가 검토)",
+                    "expand": ["담석", "다빈도38대", "32대질병", "질병 1~5종", "질병수술비", "기본형 실손"],
+                    "non_open_surgery": False
+                },
+                {
+                    "triggers": ["자궁근종", "난소낭종", "자궁선근증", "하이푸", "자궁적출"],
+                    "title": "여성생식기 양성종양 (자궁근종 · 난소낭종 등)",
+                    "guide": "**64대(다빈도38대-여성생식기양성종양), 64대(관절염·생식기질환), 질병 1~5종(보통 2~3종), 질병수술비, 실손** 보장을 검토합니다. (자궁·양측난소 적출 시 질병후유장해 추가 검토)",
+                    "expand": ["자궁근종", "다빈도38대", "생식기질환", "질병 1~5종", "질병수술비", "질병후유장해", "기본형 실손"],
+                    "non_open_surgery": False
+                },
+                {
+                    "triggers": ["맘모톰", "유방섬유선종", "유방종양", "유방결절"],
+                    "title": "유방 양성종양 (맘모톰 · 섬유선종 절제술)",
+                    "guide": "**64대(다빈도38대-유방의 장애), 질병 1~5종(보통 1종), 질병수술비, 실손** 보장을 검토합니다. (악성 판정 시 암진단비·암수술비·납입면제 적용)",
+                    "expand": ["유방", "다빈도38대", "질병 1~5종", "질병수술비", "기본형 실손"],
+                    "non_open_surgery": True
+                },
+                {
+                    "triggers": ["디스크", "추간판", "척추", "협착증", "허리수술", "신경성형"],
+                    "title": "추간판장애(디스크) · 척추질환 수술",
+                    "guide": "**64대(다빈도38대-추간판장애/척추병증), 질병 1~5종(보통 2~3종), 질병수술비, 실손(도수·MRI 포함), 질병후유장해**를 검토합니다. **⚠️ 증권상 척추/요추부 부담보(면책) 기간 만료 여부를 반드시 확인하세요!**",
+                    "expand": ["디스크", "추간판", "다빈도38대", "질병 1~5종", "질병수술비", "질병후유장해", "도수", "MRI", "기본형 실손"],
+                    "non_open_surgery": False
+                },
+                {
+                    "triggers": ["결석", "요로결석", "신장결석", "방광결석", "쇄석술"],
+                    "title": "요로·신장·방광 결석 (체외충격파쇄석술 등)",
+                    "guide": "**64대(다빈도38대-비뇨계통/방광결석), 질병 1~5종(체외충격파쇄석술 보통 2종), 질병수술비, 실손** 보장을 검토합니다.",
+                    "expand": ["결석", "다빈도38대", "질병 1~5종", "질병수술비", "기본형 실손"],
+                    "non_open_surgery": True
+                },
+                {
+                    "triggers": ["갑상선", "갑상선암", "갑상선결절"],
+                    "title": "갑상선 질환 / 갑상선암",
+                    "guide": "양성 갑상선질환 수술은 **64대(특정15대), 질병 1~5종, 질병수술비, 실손**을, **갑상선암(유사암)** 진단·수술 시에는 **유사암진단비, 암수술비(유사암 20%), 질병 1~5종, 질병수술비, 보험료 납입면제**까지 모두 검토합니다.",
+                    "expand": ["갑상선", "특정15대", "유사암", "암수술", "질병 1~5종", "질병수술비", "납입면제", "기본형 실손"],
+                    "non_open_surgery": False
+                },
+                {
+                    "triggers": ["제왕절개", "출산", "분만"],
+                    "title": "제왕절개 · 임신/출산 관련 시술",
+                    "guide": "**⚠️ 약관상 정상 임신·출산(제왕절개 포함)은 일반 질병수술비·종수술·실손에서 면책(제외)**되는 경우가 많습니다. 반드시 해당 상품 약관의 임신·출산 면책 조항과 예외(질병 합병증 등)를 확인하세요.",
+                    "expand": ["질병수술비", "질병 1~5종", "기본형 실손"],
+                    "non_open_surgery": False
+                },
+                {
+                    "triggers": ["암", "악성신생물", "유방암", "위암", "대장암", "폐암", "간암", "자궁암", "난소암", "항암"],
+                    "title": "암(악성신생물) 진단 · 수술 · 항암치료",
+                    "guide": "**암진단비, 암수술비, 질병 5종수술비, 질병수술비, 항암방사선·약물치료비, 암입원일당, 보험료 납입면제, 실손의료비**까지 중복 보장을 모두 검토합니다.",
+                    "expand": ["암진단", "유사암", "암수술", "항암", "암입원", "질병 1~5종", "질병수술비", "납입면제", "기본형 실손"],
+                    "non_open_surgery": False
+                },
+                {
+                    "triggers": ["골절", "인대", "십자인대", "연골", "깁스", "화상", "열상", "철심", "교통사고"],
+                    "title": "상해 사고 (골절 · 인대파열 · 깁스 · 화상 등)",
+                    "guide": "**상해수술비, 상해 1~5종수술비, 골절진단비(5대골절/신골절), 깁스치료비, 화상진단비, 응급실내원비, 실손** 보장을 검토합니다.",
+                    "expand": ["상해수술", "상해 1~5종", "골절", "깁스", "화상", "응급실", "기본형 실손"],
+                    "non_open_surgery": False
+                }
+            ]
 
             if not c_ins_rid.empty:
                 search_df = c_ins_rid.copy()
@@ -1171,17 +1305,43 @@ with tabs[0]:
                     search_df = search_df[search_df['보장구분'].str.contains('수술|실손', na=False)]
 
                 if query:
-                    tokens = [t.strip() for t in query.replace(',', ' ').split() if t.strip()]
+                    q_clean = query.replace(" ", "")
+                    matched_rule = None
+                    for rule in MEDICAL_CLAIM_RULES:
+                        if any(tr in q_clean or tr in query for tr in rule["triggers"]):
+                            matched_rule = rule
+                            break
+
                     searchable = (
                         search_df.get('담보/특약명', '') + ' ' +
                         search_df.get('보장구분', '') + ' ' +
                         search_df.get('보상키워드', '') + ' ' +
                         search_df.get('지급조건/주의사항', '')
                     )
-                    mask = pd.Series(True, index=search_df.index)
-                    for tok in tokens:
-                        mask = mask & searchable.str.contains(tok, case=False, na=False, regex=False)
-                    matched = search_df[mask]
+
+                    if matched_rule:
+                        st.markdown(f"""
+                        <div style="background:#EDF2FA; border-left:5px solid #1B365D; border-radius:8px; padding:14px 18px; margin-bottom:14px; font-family:'Malgun Gothic',sans-serif;">
+                            <div style="font-size:16px; font-weight:bold; color:#0F1E36; margin-bottom:6px;">📌 {matched_rule['title']}</div>
+                            <div style="font-size:14px; color:#334155; line-height:1.6;">{matched_rule['guide']}</div>
+                        </div>
+                        """, unsafe_allow_html=True)
+                        mask = pd.Series(False, index=search_df.index)
+                        for kw in matched_rule["expand"]:
+                            mask = mask | searchable.str.contains(kw, case=False, na=False, regex=False)
+                        matched = search_df[mask].copy()
+                    else:
+                        raw_tokens = [t.strip() for t in query.replace(',', ' ').split() if t.strip()]
+                        expanded_tokens = []
+                        for tok in raw_tokens:
+                            expanded_tokens.append(tok)
+                            for suf in ["삽입수술", "제거수술", "절제수술", "삽입술", "절제술", "제거술", "수술비", "수술", "시술", "치료", "진단"]:
+                                if tok.endswith(suf) and len(tok) > len(suf) + 1:
+                                    expanded_tokens.append(tok[:-len(suf)])
+                        mask = pd.Series(False, index=search_df.index)
+                        for tok in set(expanded_tokens):
+                            mask = mask | searchable.str.contains(tok, case=False, na=False, regex=False)
+                        matched = search_df[mask].copy()
 
                     if not matched.empty:
                         st.success(f"✅ **'{query}'** 관련 보상 검토 가능 특약 **{len(matched)}건**을 찾았습니다.")
@@ -1190,22 +1350,33 @@ with tabs[0]:
                             <thead>
                                 <tr style="background-color: #EDF2FA; border-bottom: 2px solid #1B365D;">
                                     <th style="padding: 10px;">보험사</th>
+                                    <th style="padding: 10px;">보장 상태</th>
                                     <th style="padding: 10px;">보상 가능 특약명</th>
                                     <th style="padding: 10px;">가입금액</th>
-                                    <th style="padding: 10px;">구분</th>
                                     <th style="padding: 10px;">약관 기준 안내 · 주의사항</th>
                                 </tr>
                             </thead>
                             <tbody>
                         '''
+                        is_non_open = bool(matched_rule and matched_rule.get("non_open_surgery"))
                         for _, r in matched.iterrows():
                             co = r.get('보험사', '')
+                            r_name = r.get('담보/특약명', '')
+                            r_cat = r.get('보장구분', '')
                             t_url = terms_link_map.get(co, '')
                             co_badge = f"<b>{co}</b><br><a href='{t_url}' target='_blank' style='font-size:12px; color:#1B365D;'>📘 약관확인</a>" if t_url else f"<b>{co}</b>"
+                            if is_non_open and '관혈' in r_name and '비관혈' not in r.get('지급조건/주의사항', ''):
+                                stat_badge = "<span style='background:#FEF3C7; color:#B45309; padding:3px 7px; border-radius:5px; font-size:12px; font-weight:bold;'>⚠️ 관혈전용 주의</span>"
+                            elif '실손' in r_cat:
+                                stat_badge = "<span style='background:#E0F2FE; color:#0369A1; padding:3px 7px; border-radius:5px; font-size:12px; font-weight:bold;'>📋 실손 비례</span>"
+                            elif '납입면제' in r_cat:
+                                stat_badge = "<span style='background:#FCE7F3; color:#BE185D; padding:3px 7px; border-radius:5px; font-size:12px; font-weight:bold;'>🎁 납입면제</span>"
+                            else:
+                                stat_badge = "<span style='background:#DCFCE7; color:#15803D; padding:3px 7px; border-radius:5px; font-size:12px; font-weight:bold;'>✅ 보상 검토</span>"
                             m_html += f"<tr><td style='padding:10px; border-bottom:1px solid #eaeaea;'>{co_badge}</td>"
-                            m_html += f"<td style='padding:10px; border-bottom:1px solid #eaeaea; font-weight:bold; color:#0F1E36;'>{r.get('담보/특약명','')}</td>"
+                            m_html += f"<td style='padding:10px; border-bottom:1px solid #eaeaea; white-space:nowrap;'>{stat_badge}</td>"
+                            m_html += f"<td style='padding:10px; border-bottom:1px solid #eaeaea; font-weight:bold; color:#0F1E36;'>{r_name}</td>"
                             m_html += f"<td style='padding:10px; border-bottom:1px solid #eaeaea; color:#CD2E3A; font-weight:bold;'>{r.get('가입금액','')}</td>"
-                            m_html += f"<td style='padding:10px; border-bottom:1px solid #eaeaea;'>{r.get('보장구분','')}</td>"
                             m_html += f"<td style='padding:10px; border-bottom:1px solid #eaeaea; font-size:14px; color:#444;'>{r.get('지급조건/주의사항','')}</td></tr>"
                         m_html += "</tbody></table><br>"
                         st.markdown(m_html, unsafe_allow_html=True)
