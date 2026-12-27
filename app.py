@@ -113,6 +113,8 @@ IRP_SHEET_GID = "1167441523"
 STOCK_SHEET_GID = "1558094314"
 FUND_SHEET_GID = "256074588"
 ISA_SHEET_GID = "1361728787"
+INS_CONTRACT_GID = "1172354975"
+INS_RIDER_GID = "860620239"
 
 def mask_name(name):
     name = str(name).strip()
@@ -375,6 +377,41 @@ def load_isa_data():
     except:
         return pd.DataFrame()
 
+@st.cache_data(ttl=60)
+def load_ins_contracts():
+    if not INS_CONTRACT_GID: return pd.DataFrame()
+    url = f"https://docs.google.com/spreadsheets/d/{SHEET_ID}/export?format=csv&gid={INS_CONTRACT_GID}"
+    try:
+        df = pd.read_csv(url, on_bad_lines='skip')
+        if df.empty or (len(df.columns) > 0 and '<html' in str(df.columns[0]).lower()): return pd.DataFrame()
+        df.columns = [str(c).replace(' ', '').strip() for c in df.columns]
+        if '고객명' in df.columns:
+            df['고객명'] = df['고객명'].apply(lambda x: str(x).strip())
+            df = df[(df['고객명'] != '') & (df['고객명'] != 'nan') & (df['고객명'] != 'None')]
+        if '월보험료' in df.columns:
+            df['월보험료'] = pd.to_numeric(df['월보험료'].astype(str).str.replace(r'[^0-9.-]', '', regex=True), errors='coerce').fillna(0)
+        return df
+    except:
+        return pd.DataFrame()
+
+@st.cache_data(ttl=60)
+def load_ins_riders():
+    if not INS_RIDER_GID: return pd.DataFrame()
+    url = f"https://docs.google.com/spreadsheets/d/{SHEET_ID}/export?format=csv&gid={INS_RIDER_GID}"
+    try:
+        df = pd.read_csv(url, on_bad_lines='skip')
+        if df.empty or (len(df.columns) > 0 and '<html' in str(df.columns[0]).lower()): return pd.DataFrame()
+        df.columns = [str(c).replace(' ', '').strip() for c in df.columns]
+        if '고객명' in df.columns:
+            df['고객명'] = df['고객명'].apply(lambda x: str(x).strip())
+            df = df[(df['고객명'] != '') & (df['고객명'] != 'nan') & (df['고객명'] != 'None')]
+        for c in ['보험사', '상품명', '담보/특약명', '가입금액', '보장구분', '보상키워드', '지급조건/주의사항']:
+            if c in df.columns:
+                df[c] = df[c].fillna('').astype(str).str.strip()
+        return df
+    except:
+        return pd.DataFrame()
+
 # ==========================================
 # 🖥️ 메인 화면 구성
 # ==========================================
@@ -392,9 +429,11 @@ df_irp = load_pension_sheet(IRP_SHEET_GID, "IRP")
 df_stock = load_stock_data()
 df_fund = load_fund_data()
 df_isa = load_isa_data()
+df_ins_contract = load_ins_contracts()
+df_ins_rider = load_ins_riders()
 rep_df = load_rep_data()
 
-if df_rap.empty and df_pen.empty and df_irp.empty and df_stock.empty and df_fund.empty and df_isa.empty:
+if df_rap.empty and df_pen.empty and df_irp.empty and df_stock.empty and df_fund.empty and df_isa.empty and df_ins_contract.empty:
     st.error("🚨 데이터를 불러올 수 없습니다! 구글 시트 우측 상단 [공유] 버튼을 눌러 **'링크가 있는 모든 사용자(뷰어)'**로 다시 변경해 주세요!")
 
 st.markdown("---")
@@ -418,7 +457,7 @@ tabs = st.tabs(tab_titles)
 with tabs[0]:
     st.header("🔍 개별 고객 종합 포트폴리오 검색")
     all_clients = set()
-    for _df in [df_rap, df_pen, df_irp, df_stock, df_fund, df_isa]:
+    for _df in [df_rap, df_pen, df_irp, df_stock, df_fund, df_isa, df_ins_contract]:
         if not _df.empty and '고객명' in _df.columns:
             all_clients.update(_df["고객명"].dropna().unique())
     client_list = sorted(list(all_clients))
@@ -435,6 +474,8 @@ with tabs[0]:
         c_stock = df_stock[df_stock["고객명"] == client].sort_values(by="날짜") if not df_stock.empty else pd.DataFrame()
         c_fund = df_fund[df_fund["고객명"] == client].sort_values(by="날짜") if not df_fund.empty else pd.DataFrame()
         c_isa = df_isa[df_isa["고객명"] == client].sort_values(by="날짜") if not df_isa.empty else pd.DataFrame()
+        c_ins_con = df_ins_contract[df_ins_contract["고객명"] == client].copy() if not df_ins_contract.empty else pd.DataFrame()
+        c_ins_rid = df_ins_rider[df_ins_rider["고객명"] == client].copy() if not df_ins_rider.empty else pd.DataFrame()
         
         total_rap_asset, total_rap_prin = 0, 0
         total_pen_asset, total_pen_prin, total_tax_paid = 0, 0, 0
@@ -700,7 +741,8 @@ with tabs[0]:
             "🛡️ 연금저축 상세",
             "🏦 IRP 상세",
             "📊 위탁계좌(주식) 상세",
-            "🧺 수익증권계좌 상세"
+            "🧺 수익증권계좌 상세",
+            "🩺 보장성보험"
         ])
         
         with sub_tabs[0]:
@@ -906,6 +948,130 @@ with tabs[0]:
                         
                     st.markdown("<hr style='border: 1px dashed #ddd;'>", unsafe_allow_html=True)
             else: st.info("수익증권계좌 내역이 없습니다.")
+            
+        with sub_tabs[6]:
+            if not c_ins_con.empty:
+                active_ins = c_ins_con[c_ins_con.get('상태', '유지').astype(str).str.strip() != '해지'] if '상태' in c_ins_con.columns else c_ins_con
+                total_premium = active_ins['월보험료'].sum() if '월보험료' in active_ins.columns else 0
+                
+                ic1, ic2 = st.columns(2)
+                ic1.metric("유지 중인 보장성보험", f"{len(active_ins)}건")
+                ic2.metric("월 총 보험료 합계", f"{total_premium:,.0f}원")
+                
+                st.markdown("#### 📋 보유 보험 계약 목록")
+                ins_html = '''
+                <table style="width: 100%; text-align: center; border-collapse: collapse; font-size: 15px; font-family: 'Malgun Gothic', sans-serif;">
+                    <thead>
+                        <tr style="background-color: #f0f2f6; border-bottom: 2px solid #ccc;">
+                            <th style="padding: 10px;">보험사</th>
+                            <th style="padding: 10px;">상품명</th>
+                            <th style="padding: 10px;">가입일</th>
+                            <th style="padding: 10px;">납입/만기</th>
+                            <th style="padding: 10px;">월 보험료</th>
+                            <th style="padding: 10px;">상태</th>
+                            <th style="padding: 10px;">증권 · 약관</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                '''
+                terms_link_map = {}
+                for _, row in c_ins_con.iterrows():
+                    ins_co = str(row.get('보험사', ''))
+                    prod = str(row.get('상품명', ''))
+                    start_d = str(row.get('가입일', ''))
+                    term_str = str(row.get('납입/만기', ''))
+                    prem = float(row.get('월보험료', 0) or 0)
+                    stat = str(row.get('상태', '유지'))
+                    pol_url = str(row.get('증권링크', '')).strip()
+                    trm_url = str(row.get('약관링크', '')).strip()
+                    if trm_url.startswith('http'):
+                        terms_link_map[ins_co] = trm_url
+                    links = []
+                    if pol_url.startswith('http'):
+                        links.append(f"<a href='{pol_url}' target='_blank' style='text-decoration:none; padding:4px 8px; background:#1B365D; color:#fff; border-radius:6px; font-size:13px;'>📄 증권</a>")
+                    if trm_url.startswith('http'):
+                        links.append(f"<a href='{trm_url}' target='_blank' style='text-decoration:none; padding:4px 8px; background:#C8A96A; color:#fff; border-radius:6px; font-size:13px;'>📘 약관</a>")
+                    link_html = " ".join(links) if links else "-"
+                    ins_html += f"<tr><td style='padding:10px; border-bottom:1px solid #eaeaea; font-weight:bold;'>{ins_co}</td>"
+                    ins_html += f"<td style='padding:10px; border-bottom:1px solid #eaeaea; text-align:left;'>{prod}</td>"
+                    ins_html += f"<td style='padding:10px; border-bottom:1px solid #eaeaea;'>{start_d}</td>"
+                    ins_html += f"<td style='padding:10px; border-bottom:1px solid #eaeaea;'>{term_str}</td>"
+                    ins_html += f"<td style='padding:10px; border-bottom:1px solid #eaeaea; font-weight:bold;'>{prem:,.0f}원</td>"
+                    ins_html += f"<td style='padding:10px; border-bottom:1px solid #eaeaea;'>{stat}</td>"
+                    ins_html += f"<td style='padding:10px; border-bottom:1px solid #eaeaea;'>{link_html}</td></tr>"
+                ins_html += "</tbody></table><br>"
+                st.markdown(ins_html, unsafe_allow_html=True)
+                
+                st.markdown("---")
+                st.markdown("#### 🔍 질병명 · 수술명 보상 특약 검색")
+                st.caption("수술비·진단비 청구 시 질병명이나 수술명을 입력하면, 가입된 특약과 약관 기준 보상 가능 담보를 바로 찾아줍니다.")
+                
+                sc1, sc2 = st.columns([3, 1])
+                with sc1:
+                    query = st.text_input(
+                        "질병명 또는 수술명 검색",
+                        placeholder="예: 용종, 백내장, 치핵, 맹장, 자궁근종, 골절, 디스크, 암, 뇌졸중 등",
+                        key=f"ins_claim_search_{client}"
+                    ).strip()
+                with sc2:
+                    st.markdown("<br>", unsafe_allow_html=True)
+                    surgery_only = st.checkbox("수술 특약만 보기", value=False, key=f"ins_surg_only_{client}")
+                
+                if not c_ins_rid.empty:
+                    search_df = c_ins_rid.copy()
+                    if surgery_only and '보장구분' in search_df.columns:
+                        search_df = search_df[search_df['보장구분'].str.contains('수술|실손', na=False)]
+                    
+                    if query:
+                        tokens = [t.strip() for t in query.replace(',', ' ').split() if t.strip()]
+                        searchable = (
+                            search_df.get('담보/특약명', '') + ' ' +
+                            search_df.get('보장구분', '') + ' ' +
+                            search_df.get('보상키워드', '') + ' ' +
+                            search_df.get('지급조건/주의사항', '')
+                        )
+                        mask = pd.Series(True, index=search_df.index)
+                        for tok in tokens:
+                            mask = mask & searchable.str.contains(tok, case=False, na=False, regex=False)
+                        matched = search_df[mask]
+                        
+                        if not matched.empty:
+                            st.success(f"✅ **'{query}'** 관련 보상 검토 가능 특약 **{len(matched)}건**을 찾았습니다.")
+                            m_html = '''
+                            <table style="width: 100%; text-align: left; border-collapse: collapse; font-size: 15px; font-family: 'Malgun Gothic', sans-serif;">
+                                <thead>
+                                    <tr style="background-color: #EDF2FA; border-bottom: 2px solid #1B365D;">
+                                        <th style="padding: 10px;">보험사</th>
+                                        <th style="padding: 10px;">보상 가능 특약명</th>
+                                        <th style="padding: 10px;">가입금액</th>
+                                        <th style="padding: 10px;">구분</th>
+                                        <th style="padding: 10px;">약관 기준 안내 · 주의사항</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                            '''
+                            for _, r in matched.iterrows():
+                                co = r.get('보험사', '')
+                                t_url = terms_link_map.get(co, '')
+                                co_badge = f"<b>{co}</b><br><a href='{t_url}' target='_blank' style='font-size:12px; color:#1B365D;'>📘 약관확인</a>" if t_url else f"<b>{co}</b>"
+                                m_html += f"<tr><td style='padding:10px; border-bottom:1px solid #eaeaea;'>{co_badge}</td>"
+                                m_html += f"<td style='padding:10px; border-bottom:1px solid #eaeaea; font-weight:bold; color:#0F1E36;'>{r.get('담보/특약명','')}</td>"
+                                m_html += f"<td style='padding:10px; border-bottom:1px solid #eaeaea; color:#CD2E3A; font-weight:bold;'>{r.get('가입금액','')}</td>"
+                                m_html += f"<td style='padding:10px; border-bottom:1px solid #eaeaea;'>{r.get('보장구분','')}</td>"
+                                m_html += f"<td style='padding:10px; border-bottom:1px solid #eaeaea; font-size:14px; color:#444;'>{r.get('지급조건/주의사항','')}</td></tr>"
+                            m_html += "</tbody></table><br>"
+                            st.markdown(m_html, unsafe_allow_html=True)
+                            st.caption("※ 실제 보험금 지급 여부는 진단코드(KCD) 및 약관의 수술분류표·부담보 기간을 최종 확인해 주세요.")
+                        else:
+                            st.warning(f"'{query}'와 일치하는 특약이 없습니다. 다른 질병명·수술명(예: 용종, 백내장, 골절, 암, 실손 등)으로 검색해 보세요.")
+                    else:
+                        with st.expander(f"📋 전체 가입 특약 목록 보기 (총 {len(search_df)}건)"):
+                            display_cols = [c for c in ['보험사', '상품명', '담보/특약명', '가입금액', '보장구분', '지급조건/주의사항'] if c in search_df.columns]
+                            st.dataframe(search_df[display_cols], use_container_width=True, hide_index=True)
+                else:
+                    st.info("등록된 특약 상세 정보가 아직 없습니다.")
+            else:
+                st.info("등록된 보장성보험 내역이 없습니다.")
     else:
         st.info("👆 위 검색창을 클릭하여 조회할 고객을 선택해 주세요.")
 
