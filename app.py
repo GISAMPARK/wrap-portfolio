@@ -474,13 +474,13 @@ with col_us:
     u2.metric(label="나스닥", value=f"{market_data['나스닥'][0]:,.2f}", delta=f"{market_data['나스닥'][1]:.2f}%")
 st.markdown("---")
 
-tab_titles = ["🔍 고객 포트폴리오 검색", "🩺 보장성보험 관리", "🏆 랩어카운트 평균수익률", "🏢 본사 대표계좌 운용성과"]
+tab_titles = ["🔍 고객 포트폴리오 검색", "🏆 랩어카운트 평균수익률", "🏢 본사 대표계좌 운용성과"]
 tabs = st.tabs(tab_titles)
 
 with tabs[0]:
     st.header("🔍 개별 고객 종합 포트폴리오 검색")
     all_clients = set()
-    for _df in [df_rap, df_pen, df_irp, df_stock, df_fund, df_isa]:
+    for _df in [df_rap, df_pen, df_irp, df_stock, df_fund, df_isa, df_ins_contract, df_ins_analysis, df_ins_rider]:
         if not _df.empty and '고객명' in _df.columns:
             all_clients.update(_df["고객명"].dropna().unique())
     client_list = sorted(list(all_clients))
@@ -491,738 +491,723 @@ with tabs[0]:
         client = selected_client
         safe_client_name = mask_name(client)
         
-        c_rap = df_rap[df_rap["고객명"] == client].sort_values(by="날짜") if not df_rap.empty else pd.DataFrame()
-        c_pen = df_pen[df_pen["고객명"] == client].sort_values(by="날짜") if not df_pen.empty else pd.DataFrame()
-        c_irp = df_irp[df_irp["고객명"] == client].sort_values(by="날짜") if not df_irp.empty else pd.DataFrame()
-        c_stock = df_stock[df_stock["고객명"] == client].sort_values(by="날짜") if not df_stock.empty else pd.DataFrame()
-        c_fund = df_fund[df_fund["고객명"] == client].sort_values(by="날짜") if not df_fund.empty else pd.DataFrame()
-        c_isa = df_isa[df_isa["고객명"] == client].sort_values(by="날짜") if not df_isa.empty else pd.DataFrame()
+        client_main_tabs = st.tabs(["💰 자산관리", "🩺 보장성보험"])
         
-        total_rap_asset, total_rap_prin = 0, 0
-        total_pen_asset, total_pen_prin, total_tax_paid = 0, 0, 0
-        total_irp_asset, total_irp_prin, total_irp_tax_paid = 0, 0, 0
-        total_stock_asset, total_stock_prin = 0, 0
-        total_fund_asset, total_fund_prin = 0, 0
-        total_isa_asset, total_isa_prin = 0, 0
-        
-        terminated_accounts = []
-        detailed_rows = []
-        
-        if not c_rap.empty:
-            for acc in c_rap['계좌명'].unique():
-                acc_df = c_rap[c_rap['계좌명'] == acc]
-                latest = acc_df.iloc[-1]
-                if str(latest.get('비고', '운용중')).strip() == '해지':
-                    terminated_accounts.append(acc)
-                else:
-                    eval_amt = latest.get('평가자산', 0)
-                    prin_amt = latest.get('투자원금', 0)
-                    total_rap_asset += eval_amt
-                    total_rap_prin += prin_amt
-                    ret = ((eval_amt - prin_amt) / prin_amt * 100) if prin_amt else 0
-                    detailed_rows.append({"구분": "🟦 랩", "계좌": acc, "원금": prin_amt, "평가액": eval_amt, "수익률": ret})
-                    
-        if not c_isa.empty:
-            for acc in c_isa['계좌명'].unique():
-                acc_df = c_isa[c_isa['계좌명'] == acc]
-                latest = acc_df.iloc[-1]
-                if str(latest.get('비고', '운용중')).strip() == '해지':
-                    terminated_accounts.append(acc)
-                else:
-                    eval_amt = latest.get('평가금액', 0)
-                    prin_amt = latest.get('투자원금', 0)
-                    total_isa_asset += eval_amt
-                    total_isa_prin += prin_amt
-                    ret = ((eval_amt - prin_amt) / prin_amt * 100) if prin_amt else 0
-                    detailed_rows.append({"구분": "🟪 ISA계좌", "계좌": acc, "원금": prin_amt, "평가액": eval_amt, "수익률": ret})
-                    
-        if not c_pen.empty:
-            for acc in c_pen['계좌명'].unique():
-                latest = c_pen[c_pen['계좌명'] == acc].iloc[-1]
-                eval_amt = latest.get('평가금액', 0)
-                prin_amt = latest.get('납입원금', 0)
-                ret = ((eval_amt - prin_amt) / prin_amt * 100) if prin_amt else 0
-                total_pen_asset += eval_amt
-                total_pen_prin += prin_amt
-                total_tax_paid += latest.get('올해납입액', 0)
-                detailed_rows.append({"구분": "🟩 연금저축", "계좌": acc, "원금": prin_amt, "평가액": eval_amt, "수익률": ret})
-                
-        if not c_irp.empty:
-            for acc in c_irp['계좌명'].unique():
-                latest = c_irp[c_irp['계좌명'] == acc].iloc[-1]
-                eval_amt = latest.get('평가금액', 0)
-                prin_amt = latest.get('납입원금', 0)
-                ret = ((eval_amt - prin_amt) / prin_amt * 100) if prin_amt else 0
-                total_irp_asset += eval_amt
-                total_irp_prin += prin_amt
-                total_irp_tax_paid += latest.get('올해납입액', 0)
-                detailed_rows.append({"구분": "🟩 IRP", "계좌": acc, "원금": prin_amt, "평가액": eval_amt, "수익률": ret})
-                
-        if not c_stock.empty:
-            for acc in c_stock['계좌명'].unique():
-                latest = c_stock[c_stock['계좌명'] == acc].iloc[-1]
-                eval_amt = latest.get('평가금액', 0)
-                prin_amt = latest.get('투자원금', 0)
-                ret = ((eval_amt - prin_amt) / prin_amt * 100) if prin_amt else 0
-                total_stock_asset += eval_amt
-                total_stock_prin += prin_amt
-                detailed_rows.append({"구분": "🟧 위탁(주식)", "계좌": acc, "원금": prin_amt, "평가액": eval_amt, "수익률": ret})
-                
-        if not c_fund.empty:
-            for acc in c_fund['계좌명'].unique():
-                acc_df = c_fund[c_fund['계좌명'] == acc]
-                latest = acc_df.iloc[-1]
-                if str(latest.get('비고', '운용중')).strip() == '해지':
-                    terminated_accounts.append(acc)
-                else:
-                    eval_amt = latest.get('평가금액', 0)
-                    prin_amt = latest.get('투자원금', 0)
-                    total_fund_asset += eval_amt
-                    total_fund_prin += prin_amt
-                    ret = ((eval_amt - prin_amt) / prin_amt * 100) if prin_amt else 0
-                    detailed_rows.append({"구분": "🟨 수익증권", "계좌": acc, "원금": prin_amt, "평가액": eval_amt, "수익률": ret})
-                
-        total_asset = total_rap_asset + total_isa_asset + total_pen_asset + total_irp_asset + total_stock_asset + total_fund_asset
-        total_prin = total_rap_prin + total_isa_prin + total_pen_prin + total_irp_prin + total_stock_prin + total_fund_prin
-        
-        st.markdown(f"## {safe_client_name} 고객님 종합 자산 현황")
-        
-        c_title1, c_title2 = st.columns([1, 1])
-        with c_title1:
-            st.markdown(f"### 💰 총 운용 금융자산: **<span style='color:#CD2E3A;'>{total_asset:,.0f}원</span>**", unsafe_allow_html=True)
-        with c_title2:
-            tax_limit = 9000000
-            total_tax_all = total_tax_paid + total_irp_tax_paid
-            progress = min(total_tax_all / tax_limit, 1.0)
-            st.markdown(f"**🛡️ 올해 연금/IRP 세액공제 납입: <span style='color:#1F77B4;'>{total_tax_all:,.0f}원</span> / 한도 900만 원**", unsafe_allow_html=True)
-            st.progress(progress)
-            
-        if terminated_accounts:
-            st.warning(f"🛑 해지된 계좌 내역이 존재하여 위 자산 합산에서는 제외되었습니다.")
-        st.markdown("---")
-        
-        col_chart, col_detail = st.columns([1, 1.3])
-        
-        pie_data = pd.DataFrame({
-            '자산 구분': ['투자자산(랩)', '절세자산(ISA)', '노후자산(연금저축)', '노후자산(IRP)', '위탁자산(주식)', '수익증권자산'],
-            '금액': [total_rap_asset, total_isa_asset, total_pen_asset, total_irp_asset, total_stock_asset, total_fund_asset]
-        })
-        pie_data = pie_data[pie_data['금액'] > 0]
-        
-        with col_chart:
-            if not pie_data.empty:
-                current_textposition = 'inside' if len(pie_data) == 1 else 'outside'
-                
-                fig_pie = px.pie(pie_data, values='금액', names='자산 구분', hole=0.5,
-                                 color='자산 구분', color_discrete_map={
-                                     '투자자산(랩)': '#1F77B4',
-                                     '절세자산(ISA)': '#9467BD',
-                                     '노후자산(연금저축)': '#2CA02C',
-                                     '노후자산(IRP)': '#98DF8A',
-                                     '위탁자산(주식)': '#FF7F0E',
-                                     '수익증권자산': '#E3B505'
-                                 })
-                fig_pie.update_traces(textposition=current_textposition, textinfo='label+percent', textfont_size=15, pull=[0.02]*len(pie_data))
-                fig_pie.update_layout(showlegend=False, margin=dict(t=40, b=40, l=40, r=40), height=400)
-                st.plotly_chart(fig_pie, use_container_width=True)
-                
-        with col_detail:
-            st.markdown("#### 📋 자산별 운용 세부 현황")
-            html_table = '''
-            <div style="padding-top: 15px;">
-            <table style="width: 100%; text-align: center; border-collapse: collapse; font-size: 16px; font-family: 'Malgun Gothic', sans-serif;">
-                <thead>
-                    <tr style="background-color: #f0f2f6; border-bottom: 2px solid #ccc;">
-                        <th style="padding: 12px; font-weight: bold; color: #333;">구분</th>
-                        <th style="padding: 12px; font-weight: bold; color: #333;">계좌명</th>
-                        <th style="padding: 12px; font-weight: bold; color: #333;">투자원금</th>
-                        <th style="padding: 12px; font-weight: bold; color: #333;">현재평가액</th>
-                        <th style="padding: 12px; font-weight: bold; color: #333;">수익률</th>
-                    </tr>
-                </thead>
-                <tbody>
-            '''
-            for r in detailed_rows:
-                html_table += f"<tr><td style='padding: 10px; border-bottom: 1px solid #eaeaea;'>{r['구분']}</td>"
-                html_table += f"<td style='padding: 10px; border-bottom: 1px solid #eaeaea;'>{r['계좌']}</td>"
-                html_table += f"<td style='padding: 10px; border-bottom: 1px solid #eaeaea;'>{r['원금']:,.0f}</td>"
-                html_table += f"<td style='padding: 10px; border-bottom: 1px solid #eaeaea;'>{r['평가액']:,.0f}</td>"
-                html_table += f"<td style='padding: 10px; border-bottom: 1px solid #eaeaea;'>{r['수익률']:.2f}%</td></tr>"
-            
-            tot_ret = ((total_asset - total_prin) / total_prin * 100) if total_prin else 0
-            html_table += f'''
-                <tr style="background-color: #e6f0ff; border-top: 2px solid #4a90e2; font-size: 18px;">
-                    <td colspan="2" style="padding: 15px; font-weight: bold; color: #000;">✨ 총 합계</td>
-                    <td style="padding: 15px; font-weight: bold; color: #000;">{total_prin:,.0f}</td>
-                    <td style="padding: 15px; font-weight: bold; color: #CD2E3A;">{total_asset:,.0f}</td>
-                    <td style="padding: 15px; font-weight: bold; color: #CD2E3A;">{tot_ret:.2f}%</td>
-                </tr>
-                </tbody>
-            </table>
-            </div>
-            '''
-            st.markdown(html_table, unsafe_allow_html=True)
-            st.markdown("<br>", unsafe_allow_html=True)
-            
-        st.markdown("---")
-        
-        st.markdown("#### 📈 고객 총자산 성장 추이")
-        
-        def get_clean_history(df, eval_col, prin_col):
-            df_clean = df.dropna(subset=['날짜']).copy()
-            if df_clean.empty: return pd.DataFrame()
-            
-            if '비고' in df_clean.columns:
-                mask = df_clean['비고'].astype(str).str.strip() == '해지'
-                df_clean.loc[mask, eval_col] = 0
-                df_clean.loc[mask, prin_col] = 0
-            
-            p_eval = df_clean.pivot_table(index='날짜', columns='계좌명', values=eval_col, aggfunc='last').ffill().fillna(0)
-            p_prin = df_clean.pivot_table(index='날짜', columns='계좌명', values=prin_col, aggfunc='last').ffill().fillna(0)
-            
-            res = pd.DataFrame({
-                '날짜': p_eval.index,
-                f'{eval_col}_sum': p_eval.sum(axis=1).values,
-                f'{prin_col}_sum': p_prin.sum(axis=1).values
-            })
-            return res
+        with client_main_tabs[0]:
+            c_rap = df_rap[df_rap["고객명"] == client].sort_values(by="날짜") if not df_rap.empty else pd.DataFrame()
+            c_pen = df_pen[df_pen["고객명"] == client].sort_values(by="날짜") if not df_pen.empty else pd.DataFrame()
+            c_irp = df_irp[df_irp["고객명"] == client].sort_values(by="날짜") if not df_irp.empty else pd.DataFrame()
+            c_stock = df_stock[df_stock["고객명"] == client].sort_values(by="날짜") if not df_stock.empty else pd.DataFrame()
+            c_fund = df_fund[df_fund["고객명"] == client].sort_values(by="날짜") if not df_fund.empty else pd.DataFrame()
+            c_isa = df_isa[df_isa["고객명"] == client].sort_values(by="날짜") if not df_isa.empty else pd.DataFrame()
 
-        dfs_to_merge = []
-        if not c_rap.empty:
-            rap_hist = get_clean_history(c_rap, '평가자산', '투자원금')
-            if not rap_hist.empty:
-                rap_hist.rename(columns={'평가자산_sum': '랩_평가', '투자원금_sum': '랩_원금'}, inplace=True)
-                dfs_to_merge.append(rap_hist)
-                
-        if not c_isa.empty:
-            isa_hist = get_clean_history(c_isa, '평가금액', '투자원금')
-            if not isa_hist.empty:
-                isa_hist.rename(columns={'평가금액_sum': 'ISA_평가', '투자원금_sum': 'ISA_원금'}, inplace=True)
-                dfs_to_merge.append(isa_hist)
-                
-        if not c_pen.empty:
-            pen_hist = get_clean_history(c_pen, '평가금액', '납입원금')
-            if not pen_hist.empty:
-                pen_hist.rename(columns={'평가금액_sum': '연금저축_평가', '납입원금_sum': '연금저축_원금'}, inplace=True)
-                dfs_to_merge.append(pen_hist)
-                
-        if not c_irp.empty:
-            irp_hist = get_clean_history(c_irp, '평가금액', '납입원금')
-            if not irp_hist.empty:
-                irp_hist.rename(columns={'평가금액_sum': 'IRP_평가', '납입원금_sum': 'IRP_원금'}, inplace=True)
-                dfs_to_merge.append(irp_hist)
-                
-        if not c_stock.empty:
-            stock_hist = get_clean_history(c_stock, '평가금액', '투자원금')
-            if not stock_hist.empty:
-                stock_hist.rename(columns={'평가금액_sum': '주식_평가', '투자원금_sum': '주식_원금'}, inplace=True)
-                dfs_to_merge.append(stock_hist)
-                
-        if not c_fund.empty:
-            fund_hist = get_clean_history(c_fund, '평가금액', '투자원금')
-            if not fund_hist.empty:
-                fund_hist.rename(columns={'평가금액_sum': '수익증권_평가', '투자원금_sum': '수익증권_원금'}, inplace=True)
-                dfs_to_merge.append(fund_hist)
-            
-        if dfs_to_merge:
-            merged = reduce(lambda left, right: pd.merge(left, right, on=['날짜'], how='outer'), dfs_to_merge)
-            merged = merged.sort_values('날짜').ffill().fillna(0)
-            
-            eval_cols = [c for c in merged.columns if '_평가' in c]
-            prin_cols = [c for c in merged.columns if '_원금' in c]
-            
-            merged['총자산_평가'] = merged[eval_cols].sum(axis=1)
-            merged['총자산_원금'] = merged[prin_cols].sum(axis=1)
-            
-            merged['수익률(%)'] = 0.0
-            mask = merged['총자산_원금'] > 0
-            merged.loc[mask, '수익률(%)'] = ((merged.loc[mask, '총자산_평가'] - merged.loc[mask, '총자산_원금']) / merged.loc[mask, '총자산_원금']) * 100
-            
-            fig_trend = px.area(merged, x='날짜', y='총자산_평가', title="날짜별 금융자산 합산 우상향 지표", color_discrete_sequence=['#CD2E3A'])
-            fig_trend.update_traces(
-                mode='lines+markers', 
-                marker=dict(size=6),
-                hovertemplate="<b><span style='font-size:18px;'>%{x|%Y년 %m월 %d일}</span></b><br><br>" +
-                              "<b><span style='font-size:22px;'>💰 총 평가금액: %{y:,.0f}원</span></b><br>" +
-                              "<b><span style='font-size:22px; color:#1F77B4;'>📈 총 수익률: %{customdata[0]:.2f}%</span></b><extra></extra>",
-                customdata=merged[['수익률(%)']]
-            )
-            fig_trend.update_layout(hoverlabel=dict(font=dict(size=18)))
-            fig_trend.update_xaxes(tickformat="%y년 %m월", dtick="M1") 
-            fig_trend.update_yaxes(title="총자산")
-            st.plotly_chart(fig_trend, use_container_width=True)
-        else:
-            st.info("자산 성장 추이를 그릴 과거 날짜 데이터가 부족합니다.")
+            total_rap_asset, total_rap_prin = 0, 0
+            total_pen_asset, total_pen_prin, total_tax_paid = 0, 0, 0
+            total_irp_asset, total_irp_prin, total_irp_tax_paid = 0, 0, 0
+            total_stock_asset, total_stock_prin = 0, 0
+            total_fund_asset, total_fund_prin = 0, 0
+            total_isa_asset, total_isa_prin = 0, 0
 
-        st.markdown("---")
-        
-        sub_tabs = st.tabs([
-            "📈 랩어카운트 상세",
-            "💎 ISA계좌 상세",
-            "🛡️ 연금저축 상세",
-            "🏦 IRP 상세",
-            "📊 위탁계좌(주식) 상세",
-            "🧺 수익증권계좌 상세"
-        ])
-        
-        with sub_tabs[0]:
+            terminated_accounts = []
+            detailed_rows = []
+
             if not c_rap.empty:
                 for acc in c_rap['계좌명'].unique():
-                    acc_df = c_rap[c_rap['계좌명'] == acc].copy()
+                    acc_df = c_rap[c_rap['계좌명'] == acc]
                     latest = acc_df.iloc[-1]
-                    status = str(latest.get('비고', '운용중')).strip()
-                    
-                    if status == '해지':
-                        st.markdown(f"#### 🛑 [{acc}] <span style='color:red; font-size:16px;'>(해지)</span>", unsafe_allow_html=True)
+                    if str(latest.get('비고', '운용중')).strip() == '해지':
+                        terminated_accounts.append(acc)
                     else:
-                        st.markdown(f"#### 📊 [{acc}]")
-                        
-                    eval_val = float(latest.get('평가자산', 0) or 0)
-                    prin_val = float(latest.get('투자원금', 0) or 0)
-                    target_val = float(latest.get('총투자금', 0) or 0)
-                    if target_val <= 0:
-                        target_val = prin_val
-                    target_diff_pct = ((eval_val - target_val) / target_val * 100) if target_val > 0 else 0.0
-                    target_diff_str = f"+{target_diff_pct:.2f}%" if target_diff_pct >= 0 else f"{target_diff_pct:.2f}%"
-                    
-                    c1, c2, c3, c4, c5 = st.columns(5)
-                    c1.metric("평가자산", f"{eval_val:,.0f}원")
-                    c2.metric("투자원금", f"{prin_val:,.0f}원")
-                    c3.metric("🎯 목표자산", f"{target_val:,.0f}원", delta=f"목표대비 {target_diff_str}")
-                    
-                    val_tot_ret = latest.get('수익률(%)', 0)
-                    val_prin_ret = latest.get('원금대비수익률(%)', val_tot_ret) 
-                    c4.metric("원금대비 수익률", f"{val_prin_ret}%")
-                    c5.metric("총 수익률", f"{val_tot_ret}%")
-                    
-                    # 💡 피드백 반영: 잃어버렸던 '정산수익금' 아코디언(화살표) 메뉴 완벽 복구!
-                    if '정산수익금' in acc_df.columns and acc_df['정산수익금'].sum() > 0:
-                        with st.expander(f"💵 {acc} 연도별 정산수익금 내역 보기"):
-                            acc_df_settle = acc_df[acc_df['정산수익금'] > 0].copy()
-                            acc_df_settle['연도'] = acc_df_settle['날짜'].dt.year.astype(str) + "년"
-                            yearly_settle = acc_df_settle.groupby('연도')['정산수익금'].sum().reset_index()
-                            
-                            settle_html = "<table style='width: 100%; text-align: center; border-collapse: collapse; font-size: 16px;'>"
-                            settle_html += "<tr style='background-color: #f0f2f6; border-bottom: 2px solid #ccc;'><th>정산 연도</th><th>정산수익금 합계</th></tr>"
-                            for _, row in yearly_settle.iterrows():
-                                settle_html += f"<tr><td style='padding: 10px; border-bottom: 1px solid #eaeaea;'>{row['연도']}</td><td style='padding: 10px; border-bottom: 1px solid #eaeaea; color: #CD2E3A; font-weight: bold;'>{row['정산수익금']:,.0f}원</td></tr>"
-                            settle_html += "</table><br>"
-                            st.markdown(settle_html, unsafe_allow_html=True)
-                    
-                    if "원금대비수익률(%)" in acc_df.columns:
-                        color = '#888888' if status == '해지' else '#FF7F0E'
-                        acc_df['목표자산'] = acc_df['총투자금'].where(acc_df['총투자금'] > 0, acc_df['투자원금']) if '총투자금' in acc_df.columns else acc_df['투자원금']
-                        acc_df['목표대비증감(%)'] = acc_df.apply(
-                            lambda r: ((r['평가자산'] - r['목표자산']) / r['목표자산'] * 100) if r['목표자산'] > 0 else 0.0,
-                            axis=1
-                        )
-                        acc_df['목표대비표기'] = acc_df['목표대비증감(%)'].apply(lambda v: f"+{v:.2f}%" if v >= 0 else f"{v:.2f}%")
-                        
-                        fig1 = px.line(
-                            acc_df,
-                            x="날짜",
-                            y="원금대비수익률(%)",
-                            markers=True,
-                            title=f"🟠 {acc} 수익률 추이  |  🎯 목표자산: {target_val:,.0f}원 ({target_diff_str})",
-                            custom_data=['평가자산', '목표자산', '목표대비표기']
-                        )
-                        fig1.update_traces(
-                            line=dict(width=3, color=color),
-                            hovertemplate="<b>%{x|%Y년 %m월 %d일}</b><br>" +
-                                          "원금대비 수익률: <b>%{y:.2f}%</b><br>" +
-                                          "평가자산: <b>%{customdata[0]:,.0f}원</b><br>" +
-                                          "🎯 목표자산: <b>%{customdata[1]:,.0f}원</b><br>" +
-                                          "목표대비: <b>%{customdata[2]}</b><extra></extra>"
-                        )
-                        if prin_val > 0 and target_val > 0:
-                            target_line_y = (target_val / prin_val) * 100
-                            fig1.add_hline(
-                                y=target_line_y,
-                                line_dash="dash",
-                                line_color="#CD2E3A",
-                                annotation_text=f"🎯 목표자산 {target_val:,.0f}원 (현재 {target_diff_str})",
-                                annotation_position="top right",
-                                annotation_font_color="#CD2E3A"
-                            )
-                        fig1.update_xaxes(tickformat="%y년 %m월", dtick="M1")
-                        st.plotly_chart(fig1, use_container_width=True)
-                    st.markdown("<hr style='border: 1px dashed #ddd;'>", unsafe_allow_html=True)
-            else: st.info("내역이 없습니다.")
-            
-        with sub_tabs[1]:
+                        eval_amt = latest.get('평가자산', 0)
+                        prin_amt = latest.get('투자원금', 0)
+                        total_rap_asset += eval_amt
+                        total_rap_prin += prin_amt
+                        ret = ((eval_amt - prin_amt) / prin_amt * 100) if prin_amt else 0
+                        detailed_rows.append({"구분": "🟦 랩", "계좌": acc, "원금": prin_amt, "평가액": eval_amt, "수익률": ret})
+
             if not c_isa.empty:
                 for acc in c_isa['계좌명'].unique():
-                    acc_df = c_isa[c_isa['계좌명'] == acc].copy()
+                    acc_df = c_isa[c_isa['계좌명'] == acc]
                     latest = acc_df.iloc[-1]
-                    status = str(latest.get('비고', '운용중')).strip()
-                    
-                    if status == '해지':
-                        st.markdown(f"#### 🛑 [{acc}] <span style='color:red; font-size:16px;'>(해지)</span>", unsafe_allow_html=True)
+                    if str(latest.get('비고', '운용중')).strip() == '해지':
+                        terminated_accounts.append(acc)
                     else:
-                        st.markdown(f"#### 💎 [{acc}]")
-                        
-                    c1, c2, c3 = st.columns(3)
-                    c1.metric("평가금액", f"{latest.get('평가금액', 0):,.0f}원")
-                    c2.metric("투자원금", f"{latest.get('투자원금', 0):,.0f}원")
-                    c3.metric("총 수익률(%)", f"{latest.get('수익률(%)', 0)}%")
-                    
-                    if "수익률(%)" in acc_df.columns:
-                        color = '#888888' if status == '해지' else '#9467BD'
-                        fig_isa = px.line(acc_df, x="날짜", y="수익률(%)", markers=True, title=f"🟣 {acc} 총 수익률 추이")
-                        fig_isa.update_traces(line=dict(width=3, color=color))
-                        fig_isa.update_xaxes(tickformat="%y년 %m월", dtick="M1")
-                        st.plotly_chart(fig_isa, use_container_width=True)
-                        
-                    st.markdown("<hr style='border: 1px dashed #ddd;'>", unsafe_allow_html=True)
-            else: st.info("ISA계좌 내역이 없습니다.")
-                
-        with sub_tabs[2]:
+                        eval_amt = latest.get('평가금액', 0)
+                        prin_amt = latest.get('투자원금', 0)
+                        total_isa_asset += eval_amt
+                        total_isa_prin += prin_amt
+                        ret = ((eval_amt - prin_amt) / prin_amt * 100) if prin_amt else 0
+                        detailed_rows.append({"구분": "🟪 ISA계좌", "계좌": acc, "원금": prin_amt, "평가액": eval_amt, "수익률": ret})
+
             if not c_pen.empty:
                 for acc in c_pen['계좌명'].unique():
-                    acc_df = c_pen[c_pen['계좌명'] == acc]
-                    latest = acc_df.iloc[-1]
-                    st.markdown(f"#### 🛡️ [{acc}]")
-                    c1, c2, c3 = st.columns(3)
-                    c1.metric("평가금액", f"{latest.get('평가금액', 0):,.0f}원")
-                    c2.metric("납입원금", f"{latest.get('납입원금', 0):,.0f}원")
-                    c3.metric("총 수익률(%)", f"{latest.get('수익률(%)', 0)}%")
-                    
-                    if "수익률(%)" in acc_df.columns:
-                        fig2 = px.line(acc_df, x="날짜", y="수익률(%)", markers=True, title=f"🟢 {acc} 총 수익률 추이")
-                        fig2.update_traces(line=dict(width=3, color='#2CA02C'))
-                        fig2.update_xaxes(tickformat="%y년 %m월", dtick="M1")
-                        st.plotly_chart(fig2, use_container_width=True)
-                        
-                    st.markdown("<hr style='border: 1px dashed #ddd;'>", unsafe_allow_html=True)
-            else: st.info("연금저축 내역이 없습니다.")
-            
-        with sub_tabs[3]:
+                    latest = c_pen[c_pen['계좌명'] == acc].iloc[-1]
+                    eval_amt = latest.get('평가금액', 0)
+                    prin_amt = latest.get('납입원금', 0)
+                    ret = ((eval_amt - prin_amt) / prin_amt * 100) if prin_amt else 0
+                    total_pen_asset += eval_amt
+                    total_pen_prin += prin_amt
+                    total_tax_paid += latest.get('올해납입액', 0)
+                    detailed_rows.append({"구분": "🟩 연금저축", "계좌": acc, "원금": prin_amt, "평가액": eval_amt, "수익률": ret})
+
             if not c_irp.empty:
                 for acc in c_irp['계좌명'].unique():
-                    acc_df = c_irp[c_irp['계좌명'] == acc]
-                    latest = acc_df.iloc[-1]
-                    st.markdown(f"#### 🏦 [{acc}]")
-                    c1, c2, c3 = st.columns(3)
-                    c1.metric("평가금액", f"{latest.get('평가금액', 0):,.0f}원")
-                    c2.metric("납입원금", f"{latest.get('납입원금', 0):,.0f}원")
-                    c3.metric("총 수익률(%)", f"{latest.get('수익률(%)', 0)}%")
-                    
-                    if "수익률(%)" in acc_df.columns:
-                        fig_irp = px.line(acc_df, x="날짜", y="수익률(%)", markers=True, title=f"🟢 {acc} 총 수익률 추이")
-                        fig_irp.update_traces(line=dict(width=3, color='#2CA02C'))
-                        fig_irp.update_xaxes(tickformat="%y년 %m월", dtick="M1")
-                        st.plotly_chart(fig_irp, use_container_width=True)
-                        
-                    st.markdown("<hr style='border: 1px dashed #ddd;'>", unsafe_allow_html=True)
-            else: st.info("IRP 내역이 없습니다.")
-            
-        with sub_tabs[4]:
+                    latest = c_irp[c_irp['계좌명'] == acc].iloc[-1]
+                    eval_amt = latest.get('평가금액', 0)
+                    prin_amt = latest.get('납입원금', 0)
+                    ret = ((eval_amt - prin_amt) / prin_amt * 100) if prin_amt else 0
+                    total_irp_asset += eval_amt
+                    total_irp_prin += prin_amt
+                    total_irp_tax_paid += latest.get('올해납입액', 0)
+                    detailed_rows.append({"구분": "🟩 IRP", "계좌": acc, "원금": prin_amt, "평가액": eval_amt, "수익률": ret})
+
             if not c_stock.empty:
                 for acc in c_stock['계좌명'].unique():
-                    acc_df = c_stock[c_stock['계좌명'] == acc]
-                    latest = acc_df.iloc[-1]
-                    st.markdown(f"#### 📈 [{acc}]")
-                    
-                    c1, c2, c3 = st.columns(3)
-                    c1.metric("평가금액", f"{latest.get('평가금액', 0):,.0f}원")
-                    c2.metric("투자원금", f"{latest.get('투자원금', 0):,.0f}원")
-                    c3.metric("총 수익률(%)", f"{latest.get('수익률(%)', 0)}%")
-                    
-                    if '갯수' in acc_df.columns:
-                        cnt = int(latest.get('갯수', 0))
-                        if cnt > 0:
-                            st.caption(f"📌 계좌 순번: {cnt}")
-                            
-                    if "수익률(%)" in acc_df.columns:
-                        fig3 = px.line(acc_df, x="날짜", y="수익률(%)", markers=True, title=f"🔵 {acc} 총 수익률 추이")
-                        fig3.update_traces(line=dict(width=3, color='#1F77B4'))
-                        fig3.update_xaxes(tickformat="%y년 %m월", dtick="M1")
-                        st.plotly_chart(fig3, use_container_width=True)
-                        
-                    st.markdown("<hr style='border: 1px dashed #ddd;'>", unsafe_allow_html=True)
-            else: st.info("위탁계좌 내역이 없습니다.")
-            
-        with sub_tabs[5]:
+                    latest = c_stock[c_stock['계좌명'] == acc].iloc[-1]
+                    eval_amt = latest.get('평가금액', 0)
+                    prin_amt = latest.get('투자원금', 0)
+                    ret = ((eval_amt - prin_amt) / prin_amt * 100) if prin_amt else 0
+                    total_stock_asset += eval_amt
+                    total_stock_prin += prin_amt
+                    detailed_rows.append({"구분": "🟧 위탁(주식)", "계좌": acc, "원금": prin_amt, "평가액": eval_amt, "수익률": ret})
+
             if not c_fund.empty:
                 for acc in c_fund['계좌명'].unique():
-                    acc_df = c_fund[c_fund['계좌명'] == acc].copy()
+                    acc_df = c_fund[c_fund['계좌명'] == acc]
                     latest = acc_df.iloc[-1]
-                    status = str(latest.get('비고', '운용중')).strip()
-                    
-                    if status == '해지':
-                        st.markdown(f"#### 🛑 [{acc}] <span style='color:red; font-size:16px;'>(해지)</span>", unsafe_allow_html=True)
+                    if str(latest.get('비고', '운용중')).strip() == '해지':
+                        terminated_accounts.append(acc)
                     else:
-                        st.markdown(f"#### 🧺 [{acc}]")
-                        
-                    c1, c2, c3 = st.columns(3)
-                    c1.metric("평가금액", f"{latest.get('평가금액', 0):,.0f}원")
-                    c2.metric("투자원금", f"{latest.get('투자원금', 0):,.0f}원")
-                    c3.metric("총 수익률(%)", f"{latest.get('수익률(%)', 0)}%")
-                    
-                    if "수익률(%)" in acc_df.columns:
-                        color = '#888888' if status == '해지' else '#E3B505'
-                        fig_fund = px.line(acc_df, x="날짜", y="수익률(%)", markers=True, title=f"🟡 {acc} 총 수익률 추이")
-                        fig_fund.update_traces(line=dict(width=3, color=color))
-                        fig_fund.update_xaxes(tickformat="%y년 %m월", dtick="M1")
-                        st.plotly_chart(fig_fund, use_container_width=True)
-                        
-                    st.markdown("<hr style='border: 1px dashed #ddd;'>", unsafe_allow_html=True)
-            else: st.info("수익증권계좌 내역이 없습니다.")
+                        eval_amt = latest.get('평가금액', 0)
+                        prin_amt = latest.get('투자원금', 0)
+                        total_fund_asset += eval_amt
+                        total_fund_prin += prin_amt
+                        ret = ((eval_amt - prin_amt) / prin_amt * 100) if prin_amt else 0
+                        detailed_rows.append({"구분": "🟨 수익증권", "계좌": acc, "원금": prin_amt, "평가액": eval_amt, "수익률": ret})
+
+            total_asset = total_rap_asset + total_isa_asset + total_pen_asset + total_irp_asset + total_stock_asset + total_fund_asset
+            total_prin = total_rap_prin + total_isa_prin + total_pen_prin + total_irp_prin + total_stock_prin + total_fund_prin
+
+            st.markdown(f"## {safe_client_name} 고객님 종합 자산 현황")
+
+            c_title1, c_title2 = st.columns([1, 1])
+            with c_title1:
+                st.markdown(f"### 💰 총 운용 금융자산: **<span style='color:#CD2E3A;'>{total_asset:,.0f}원</span>**", unsafe_allow_html=True)
+            with c_title2:
+                tax_limit = 9000000
+                total_tax_all = total_tax_paid + total_irp_tax_paid
+                progress = min(total_tax_all / tax_limit, 1.0)
+                st.markdown(f"**🛡️ 올해 연금/IRP 세액공제 납입: <span style='color:#1F77B4;'>{total_tax_all:,.0f}원</span> / 한도 900만 원**", unsafe_allow_html=True)
+                st.progress(progress)
+
+            if terminated_accounts:
+                st.warning(f"🛑 해지된 계좌 내역이 존재하여 위 자산 합산에서는 제외되었습니다.")
+            st.markdown("---")
+
+            col_chart, col_detail = st.columns([1, 1.3])
+
+            pie_data = pd.DataFrame({
+                '자산 구분': ['투자자산(랩)', '절세자산(ISA)', '노후자산(연금저축)', '노후자산(IRP)', '위탁자산(주식)', '수익증권자산'],
+                '금액': [total_rap_asset, total_isa_asset, total_pen_asset, total_irp_asset, total_stock_asset, total_fund_asset]
+            })
+            pie_data = pie_data[pie_data['금액'] > 0]
+
+            with col_chart:
+                if not pie_data.empty:
+                    current_textposition = 'inside' if len(pie_data) == 1 else 'outside'
+
+                    fig_pie = px.pie(pie_data, values='금액', names='자산 구분', hole=0.5,
+                                     color='자산 구분', color_discrete_map={
+                                         '투자자산(랩)': '#1F77B4',
+                                         '절세자산(ISA)': '#9467BD',
+                                         '노후자산(연금저축)': '#2CA02C',
+                                         '노후자산(IRP)': '#98DF8A',
+                                         '위탁자산(주식)': '#FF7F0E',
+                                         '수익증권자산': '#E3B505'
+                                     })
+                    fig_pie.update_traces(textposition=current_textposition, textinfo='label+percent', textfont_size=15, pull=[0.02]*len(pie_data))
+                    fig_pie.update_layout(showlegend=False, margin=dict(t=40, b=40, l=40, r=40), height=400)
+                    st.plotly_chart(fig_pie, use_container_width=True)
+
+            with col_detail:
+                st.markdown("#### 📋 자산별 운용 세부 현황")
+                html_table = '''
+                <div style="padding-top: 15px;">
+                <table style="width: 100%; text-align: center; border-collapse: collapse; font-size: 16px; font-family: 'Malgun Gothic', sans-serif;">
+                    <thead>
+                        <tr style="background-color: #f0f2f6; border-bottom: 2px solid #ccc;">
+                            <th style="padding: 12px; font-weight: bold; color: #333;">구분</th>
+                            <th style="padding: 12px; font-weight: bold; color: #333;">계좌명</th>
+                            <th style="padding: 12px; font-weight: bold; color: #333;">투자원금</th>
+                            <th style="padding: 12px; font-weight: bold; color: #333;">현재평가액</th>
+                            <th style="padding: 12px; font-weight: bold; color: #333;">수익률</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                '''
+                for r in detailed_rows:
+                    html_table += f"<tr><td style='padding: 10px; border-bottom: 1px solid #eaeaea;'>{r['구분']}</td>"
+                    html_table += f"<td style='padding: 10px; border-bottom: 1px solid #eaeaea;'>{r['계좌']}</td>"
+                    html_table += f"<td style='padding: 10px; border-bottom: 1px solid #eaeaea;'>{r['원금']:,.0f}</td>"
+                    html_table += f"<td style='padding: 10px; border-bottom: 1px solid #eaeaea;'>{r['평가액']:,.0f}</td>"
+                    html_table += f"<td style='padding: 10px; border-bottom: 1px solid #eaeaea;'>{r['수익률']:.2f}%</td></tr>"
+
+                tot_ret = ((total_asset - total_prin) / total_prin * 100) if total_prin else 0
+                html_table += f'''
+                    <tr style="background-color: #e6f0ff; border-top: 2px solid #4a90e2; font-size: 18px;">
+                        <td colspan="2" style="padding: 15px; font-weight: bold; color: #000;">✨ 총 합계</td>
+                        <td style="padding: 15px; font-weight: bold; color: #000;">{total_prin:,.0f}</td>
+                        <td style="padding: 15px; font-weight: bold; color: #CD2E3A;">{total_asset:,.0f}</td>
+                        <td style="padding: 15px; font-weight: bold; color: #CD2E3A;">{tot_ret:.2f}%</td>
+                    </tr>
+                    </tbody>
+                </table>
+                </div>
+                '''
+                st.markdown(html_table, unsafe_allow_html=True)
+                st.markdown("<br>", unsafe_allow_html=True)
+
+            st.markdown("---")
+
+            st.markdown("#### 📈 고객 총자산 성장 추이")
+
+            def get_clean_history(df, eval_col, prin_col):
+                df_clean = df.dropna(subset=['날짜']).copy()
+                if df_clean.empty: return pd.DataFrame()
+
+                if '비고' in df_clean.columns:
+                    mask = df_clean['비고'].astype(str).str.strip() == '해지'
+                    df_clean.loc[mask, eval_col] = 0
+                    df_clean.loc[mask, prin_col] = 0
+
+                p_eval = df_clean.pivot_table(index='날짜', columns='계좌명', values=eval_col, aggfunc='last').ffill().fillna(0)
+                p_prin = df_clean.pivot_table(index='날짜', columns='계좌명', values=prin_col, aggfunc='last').ffill().fillna(0)
+
+                res = pd.DataFrame({
+                    '날짜': p_eval.index,
+                    f'{eval_col}_sum': p_eval.sum(axis=1).values,
+                    f'{prin_col}_sum': p_prin.sum(axis=1).values
+                })
+                return res
+
+            dfs_to_merge = []
+            if not c_rap.empty:
+                rap_hist = get_clean_history(c_rap, '평가자산', '투자원금')
+                if not rap_hist.empty:
+                    rap_hist.rename(columns={'평가자산_sum': '랩_평가', '투자원금_sum': '랩_원금'}, inplace=True)
+                    dfs_to_merge.append(rap_hist)
+
+            if not c_isa.empty:
+                isa_hist = get_clean_history(c_isa, '평가금액', '투자원금')
+                if not isa_hist.empty:
+                    isa_hist.rename(columns={'평가금액_sum': 'ISA_평가', '투자원금_sum': 'ISA_원금'}, inplace=True)
+                    dfs_to_merge.append(isa_hist)
+
+            if not c_pen.empty:
+                pen_hist = get_clean_history(c_pen, '평가금액', '납입원금')
+                if not pen_hist.empty:
+                    pen_hist.rename(columns={'평가금액_sum': '연금저축_평가', '납입원금_sum': '연금저축_원금'}, inplace=True)
+                    dfs_to_merge.append(pen_hist)
+
+            if not c_irp.empty:
+                irp_hist = get_clean_history(c_irp, '평가금액', '납입원금')
+                if not irp_hist.empty:
+                    irp_hist.rename(columns={'평가금액_sum': 'IRP_평가', '납입원금_sum': 'IRP_원금'}, inplace=True)
+                    dfs_to_merge.append(irp_hist)
+
+            if not c_stock.empty:
+                stock_hist = get_clean_history(c_stock, '평가금액', '투자원금')
+                if not stock_hist.empty:
+                    stock_hist.rename(columns={'평가금액_sum': '주식_평가', '투자원금_sum': '주식_원금'}, inplace=True)
+                    dfs_to_merge.append(stock_hist)
+
+            if not c_fund.empty:
+                fund_hist = get_clean_history(c_fund, '평가금액', '투자원금')
+                if not fund_hist.empty:
+                    fund_hist.rename(columns={'평가금액_sum': '수익증권_평가', '투자원금_sum': '수익증권_원금'}, inplace=True)
+                    dfs_to_merge.append(fund_hist)
+
+            if dfs_to_merge:
+                merged = reduce(lambda left, right: pd.merge(left, right, on=['날짜'], how='outer'), dfs_to_merge)
+                merged = merged.sort_values('날짜').ffill().fillna(0)
+
+                eval_cols = [c for c in merged.columns if '_평가' in c]
+                prin_cols = [c for c in merged.columns if '_원금' in c]
+
+                merged['총자산_평가'] = merged[eval_cols].sum(axis=1)
+                merged['총자산_원금'] = merged[prin_cols].sum(axis=1)
+
+                merged['수익률(%)'] = 0.0
+                mask = merged['총자산_원금'] > 0
+                merged.loc[mask, '수익률(%)'] = ((merged.loc[mask, '총자산_평가'] - merged.loc[mask, '총자산_원금']) / merged.loc[mask, '총자산_원금']) * 100
+
+                fig_trend = px.area(merged, x='날짜', y='총자산_평가', title="날짜별 금융자산 합산 우상향 지표", color_discrete_sequence=['#CD2E3A'])
+                fig_trend.update_traces(
+                    mode='lines+markers', 
+                    marker=dict(size=6),
+                    hovertemplate="<b><span style='font-size:18px;'>%{x|%Y년 %m월 %d일}</span></b><br><br>" +
+                                  "<b><span style='font-size:22px;'>💰 총 평가금액: %{y:,.0f}원</span></b><br>" +
+                                  "<b><span style='font-size:22px; color:#1F77B4;'>📈 총 수익률: %{customdata[0]:.2f}%</span></b><extra></extra>",
+                    customdata=merged[['수익률(%)']]
+                )
+                fig_trend.update_layout(hoverlabel=dict(font=dict(size=18)))
+                fig_trend.update_xaxes(tickformat="%y년 %m월", dtick="M1") 
+                fig_trend.update_yaxes(title="총자산")
+                st.plotly_chart(fig_trend, use_container_width=True)
+            else:
+                st.info("자산 성장 추이를 그릴 과거 날짜 데이터가 부족합니다.")
+
+            st.markdown("---")
+
+            sub_tabs = st.tabs([
+                "📈 랩어카운트 상세",
+                "💎 ISA계좌 상세",
+                "🛡️ 연금저축 상세",
+                "🏦 IRP 상세",
+                "📊 위탁계좌(주식) 상세",
+                "🧺 수익증권계좌 상세"
+            ])
+
+            with sub_tabs[0]:
+                if not c_rap.empty:
+                    for acc in c_rap['계좌명'].unique():
+                        acc_df = c_rap[c_rap['계좌명'] == acc].copy()
+                        latest = acc_df.iloc[-1]
+                        status = str(latest.get('비고', '운용중')).strip()
+
+                        if status == '해지':
+                            st.markdown(f"#### 🛑 [{acc}] <span style='color:red; font-size:16px;'>(해지)</span>", unsafe_allow_html=True)
+                        else:
+                            st.markdown(f"#### 📊 [{acc}]")
+
+                        eval_val = float(latest.get('평가자산', 0) or 0)
+                        prin_val = float(latest.get('투자원금', 0) or 0)
+                        target_val = float(latest.get('총투자금', 0) or 0)
+                        if target_val <= 0:
+                            target_val = prin_val
+                        target_diff_pct = ((eval_val - target_val) / target_val * 100) if target_val > 0 else 0.0
+                        target_diff_str = f"+{target_diff_pct:.2f}%" if target_diff_pct >= 0 else f"{target_diff_pct:.2f}%"
+
+                        c1, c2, c3, c4, c5 = st.columns(5)
+                        c1.metric("평가자산", f"{eval_val:,.0f}원")
+                        c2.metric("투자원금", f"{prin_val:,.0f}원")
+                        c3.metric("🎯 목표자산", f"{target_val:,.0f}원", delta=f"목표대비 {target_diff_str}")
+
+                        val_tot_ret = latest.get('수익률(%)', 0)
+                        val_prin_ret = latest.get('원금대비수익률(%)', val_tot_ret) 
+                        c4.metric("원금대비 수익률", f"{val_prin_ret}%")
+                        c5.metric("총 수익률", f"{val_tot_ret}%")
+
+                        # 💡 피드백 반영: 잃어버렸던 '정산수익금' 아코디언(화살표) 메뉴 완벽 복구!
+                        if '정산수익금' in acc_df.columns and acc_df['정산수익금'].sum() > 0:
+                            with st.expander(f"💵 {acc} 연도별 정산수익금 내역 보기"):
+                                acc_df_settle = acc_df[acc_df['정산수익금'] > 0].copy()
+                                acc_df_settle['연도'] = acc_df_settle['날짜'].dt.year.astype(str) + "년"
+                                yearly_settle = acc_df_settle.groupby('연도')['정산수익금'].sum().reset_index()
+
+                                settle_html = "<table style='width: 100%; text-align: center; border-collapse: collapse; font-size: 16px;'>"
+                                settle_html += "<tr style='background-color: #f0f2f6; border-bottom: 2px solid #ccc;'><th>정산 연도</th><th>정산수익금 합계</th></tr>"
+                                for _, row in yearly_settle.iterrows():
+                                    settle_html += f"<tr><td style='padding: 10px; border-bottom: 1px solid #eaeaea;'>{row['연도']}</td><td style='padding: 10px; border-bottom: 1px solid #eaeaea; color: #CD2E3A; font-weight: bold;'>{row['정산수익금']:,.0f}원</td></tr>"
+                                settle_html += "</table><br>"
+                                st.markdown(settle_html, unsafe_allow_html=True)
+
+                        if "원금대비수익률(%)" in acc_df.columns:
+                            color = '#888888' if status == '해지' else '#FF7F0E'
+                            acc_df['목표자산'] = acc_df['총투자금'].where(acc_df['총투자금'] > 0, acc_df['투자원금']) if '총투자금' in acc_df.columns else acc_df['투자원금']
+                            acc_df['목표대비증감(%)'] = acc_df.apply(
+                                lambda r: ((r['평가자산'] - r['목표자산']) / r['목표자산'] * 100) if r['목표자산'] > 0 else 0.0,
+                                axis=1
+                            )
+                            acc_df['목표대비표기'] = acc_df['목표대비증감(%)'].apply(lambda v: f"+{v:.2f}%" if v >= 0 else f"{v:.2f}%")
+
+                            fig1 = px.line(
+                                acc_df,
+                                x="날짜",
+                                y="원금대비수익률(%)",
+                                markers=True,
+                                title=f"🟠 {acc} 수익률 추이  |  🎯 목표자산: {target_val:,.0f}원 ({target_diff_str})",
+                                custom_data=['평가자산', '목표자산', '목표대비표기']
+                            )
+                            fig1.update_traces(
+                                line=dict(width=3, color=color),
+                                hovertemplate="<b>%{x|%Y년 %m월 %d일}</b><br>" +
+                                              "원금대비 수익률: <b>%{y:.2f}%</b><br>" +
+                                              "평가자산: <b>%{customdata[0]:,.0f}원</b><br>" +
+                                              "🎯 목표자산: <b>%{customdata[1]:,.0f}원</b><br>" +
+                                              "목표대비: <b>%{customdata[2]}</b><extra></extra>"
+                            )
+                            if prin_val > 0 and target_val > 0:
+                                target_line_y = (target_val / prin_val) * 100
+                                fig1.add_hline(
+                                    y=target_line_y,
+                                    line_dash="dash",
+                                    line_color="#CD2E3A",
+                                    annotation_text=f"🎯 목표자산 {target_val:,.0f}원 (현재 {target_diff_str})",
+                                    annotation_position="top right",
+                                    annotation_font_color="#CD2E3A"
+                                )
+                            fig1.update_xaxes(tickformat="%y년 %m월", dtick="M1")
+                            st.plotly_chart(fig1, use_container_width=True)
+                        st.markdown("<hr style='border: 1px dashed #ddd;'>", unsafe_allow_html=True)
+                else: st.info("내역이 없습니다.")
+
+            with sub_tabs[1]:
+                if not c_isa.empty:
+                    for acc in c_isa['계좌명'].unique():
+                        acc_df = c_isa[c_isa['계좌명'] == acc].copy()
+                        latest = acc_df.iloc[-1]
+                        status = str(latest.get('비고', '운용중')).strip()
+
+                        if status == '해지':
+                            st.markdown(f"#### 🛑 [{acc}] <span style='color:red; font-size:16px;'>(해지)</span>", unsafe_allow_html=True)
+                        else:
+                            st.markdown(f"#### 💎 [{acc}]")
+
+                        c1, c2, c3 = st.columns(3)
+                        c1.metric("평가금액", f"{latest.get('평가금액', 0):,.0f}원")
+                        c2.metric("투자원금", f"{latest.get('투자원금', 0):,.0f}원")
+                        c3.metric("총 수익률(%)", f"{latest.get('수익률(%)', 0)}%")
+
+                        if "수익률(%)" in acc_df.columns:
+                            color = '#888888' if status == '해지' else '#9467BD'
+                            fig_isa = px.line(acc_df, x="날짜", y="수익률(%)", markers=True, title=f"🟣 {acc} 총 수익률 추이")
+                            fig_isa.update_traces(line=dict(width=3, color=color))
+                            fig_isa.update_xaxes(tickformat="%y년 %m월", dtick="M1")
+                            st.plotly_chart(fig_isa, use_container_width=True)
+
+                        st.markdown("<hr style='border: 1px dashed #ddd;'>", unsafe_allow_html=True)
+                else: st.info("ISA계좌 내역이 없습니다.")
+
+            with sub_tabs[2]:
+                if not c_pen.empty:
+                    for acc in c_pen['계좌명'].unique():
+                        acc_df = c_pen[c_pen['계좌명'] == acc]
+                        latest = acc_df.iloc[-1]
+                        st.markdown(f"#### 🛡️ [{acc}]")
+                        c1, c2, c3 = st.columns(3)
+                        c1.metric("평가금액", f"{latest.get('평가금액', 0):,.0f}원")
+                        c2.metric("납입원금", f"{latest.get('납입원금', 0):,.0f}원")
+                        c3.metric("총 수익률(%)", f"{latest.get('수익률(%)', 0)}%")
+
+                        if "수익률(%)" in acc_df.columns:
+                            fig2 = px.line(acc_df, x="날짜", y="수익률(%)", markers=True, title=f"🟢 {acc} 총 수익률 추이")
+                            fig2.update_traces(line=dict(width=3, color='#2CA02C'))
+                            fig2.update_xaxes(tickformat="%y년 %m월", dtick="M1")
+                            st.plotly_chart(fig2, use_container_width=True)
+
+                        st.markdown("<hr style='border: 1px dashed #ddd;'>", unsafe_allow_html=True)
+                else: st.info("연금저축 내역이 없습니다.")
+
+            with sub_tabs[3]:
+                if not c_irp.empty:
+                    for acc in c_irp['계좌명'].unique():
+                        acc_df = c_irp[c_irp['계좌명'] == acc]
+                        latest = acc_df.iloc[-1]
+                        st.markdown(f"#### 🏦 [{acc}]")
+                        c1, c2, c3 = st.columns(3)
+                        c1.metric("평가금액", f"{latest.get('평가금액', 0):,.0f}원")
+                        c2.metric("납입원금", f"{latest.get('납입원금', 0):,.0f}원")
+                        c3.metric("총 수익률(%)", f"{latest.get('수익률(%)', 0)}%")
+
+                        if "수익률(%)" in acc_df.columns:
+                            fig_irp = px.line(acc_df, x="날짜", y="수익률(%)", markers=True, title=f"🟢 {acc} 총 수익률 추이")
+                            fig_irp.update_traces(line=dict(width=3, color='#2CA02C'))
+                            fig_irp.update_xaxes(tickformat="%y년 %m월", dtick="M1")
+                            st.plotly_chart(fig_irp, use_container_width=True)
+
+                        st.markdown("<hr style='border: 1px dashed #ddd;'>", unsafe_allow_html=True)
+                else: st.info("IRP 내역이 없습니다.")
+
+            with sub_tabs[4]:
+                if not c_stock.empty:
+                    for acc in c_stock['계좌명'].unique():
+                        acc_df = c_stock[c_stock['계좌명'] == acc]
+                        latest = acc_df.iloc[-1]
+                        st.markdown(f"#### 📈 [{acc}]")
+
+                        c1, c2, c3 = st.columns(3)
+                        c1.metric("평가금액", f"{latest.get('평가금액', 0):,.0f}원")
+                        c2.metric("투자원금", f"{latest.get('투자원금', 0):,.0f}원")
+                        c3.metric("총 수익률(%)", f"{latest.get('수익률(%)', 0)}%")
+
+                        if '갯수' in acc_df.columns:
+                            cnt = int(latest.get('갯수', 0))
+                            if cnt > 0:
+                                st.caption(f"📌 계좌 순번: {cnt}")
+
+                        if "수익률(%)" in acc_df.columns:
+                            fig3 = px.line(acc_df, x="날짜", y="수익률(%)", markers=True, title=f"🔵 {acc} 총 수익률 추이")
+                            fig3.update_traces(line=dict(width=3, color='#1F77B4'))
+                            fig3.update_xaxes(tickformat="%y년 %m월", dtick="M1")
+                            st.plotly_chart(fig3, use_container_width=True)
+
+                        st.markdown("<hr style='border: 1px dashed #ddd;'>", unsafe_allow_html=True)
+                else: st.info("위탁계좌 내역이 없습니다.")
+
+            with sub_tabs[5]:
+                if not c_fund.empty:
+                    for acc in c_fund['계좌명'].unique():
+                        acc_df = c_fund[c_fund['계좌명'] == acc].copy()
+                        latest = acc_df.iloc[-1]
+                        status = str(latest.get('비고', '운용중')).strip()
+
+                        if status == '해지':
+                            st.markdown(f"#### 🛑 [{acc}] <span style='color:red; font-size:16px;'>(해지)</span>", unsafe_allow_html=True)
+                        else:
+                            st.markdown(f"#### 🧺 [{acc}]")
+
+                        c1, c2, c3 = st.columns(3)
+                        c1.metric("평가금액", f"{latest.get('평가금액', 0):,.0f}원")
+                        c2.metric("투자원금", f"{latest.get('투자원금', 0):,.0f}원")
+                        c3.metric("총 수익률(%)", f"{latest.get('수익률(%)', 0)}%")
+
+                        if "수익률(%)" in acc_df.columns:
+                            color = '#888888' if status == '해지' else '#E3B505'
+                            fig_fund = px.line(acc_df, x="날짜", y="수익률(%)", markers=True, title=f"🟡 {acc} 총 수익률 추이")
+                            fig_fund.update_traces(line=dict(width=3, color=color))
+                            fig_fund.update_xaxes(tickformat="%y년 %m월", dtick="M1")
+                            st.plotly_chart(fig_fund, use_container_width=True)
+
+                        st.markdown("<hr style='border: 1px dashed #ddd;'>", unsafe_allow_html=True)
+                else: st.info("수익증권계좌 내역이 없습니다.")
+        
+        with client_main_tabs[1]:
+            c_ins_con = df_ins_contract[df_ins_contract["고객명"] == client].copy() if not df_ins_contract.empty else pd.DataFrame()
+            c_ins_rid = df_ins_rider[df_ins_rider["고객명"] == client].copy() if not df_ins_rider.empty else pd.DataFrame()
+            c_ins_ana = df_ins_analysis[df_ins_analysis["고객명"] == client].copy() if not df_ins_analysis.empty else pd.DataFrame()
+
+            st.markdown(f"## {safe_client_name} 고객님 보장분석 및 보험 현황")
+
+            if not c_ins_con.empty:
+                active_ins = c_ins_con[c_ins_con.get('상태', '유지').astype(str).str.strip() != '해지'] if '상태' in c_ins_con.columns else c_ins_con
+                non_silson = active_ins[~active_ins['상품명'].astype(str).str.contains('실손|실비', na=False)] if '상품명' in active_ins.columns else active_ins
+                total_premium = non_silson['월보험료'].sum() if '월보험료' in non_silson.columns else 0
+
+                ic1, ic2 = st.columns(2)
+                ic1.metric("유지 중인 보장성보험", f"{len(active_ins)}건")
+                ic2.metric("월 총 보험료 (실손 제외)", f"{total_premium:,.0f}원")
+            st.markdown("---")
+
+            # 🔷 육각형 보장분석 레이더 그래프 + 3대질병 요약표
+            if not c_ins_ana.empty:
+                st.markdown("#### 🔷 3대 질병 진단비 · 수술비 육각형 보장분석")
+                col_hex, col_cov_tbl = st.columns([1.15, 1.15])
+
+                radar_cols = ['암진단비(만원)', '뇌진단비(만원)', '심장진단비(만원)', '암수술비(만원)', '뇌수술비(만원)', '심장수술비(만원)']
+                radar_labels = ['암 진단비', '뇌 진단비', '심장 진단비', '암 수술비', '뇌 수술비', '심장 수술비']
+
+                before_df = c_ins_ana[c_ins_ana['구분'].str.contains('전', na=False)]
+                after_df = c_ins_ana[~c_ins_ana['구분'].str.contains('전', na=False)]
+
+                max_val = 0
+                fig_hex = go.Figure()
+
+                if not before_df.empty:
+                    b_row = before_df.iloc[-1]
+                    b_vals = [float(b_row.get(c, 0) or 0) for c in radar_cols]
+                    max_val = max(max_val, max(b_vals))
+                    fig_hex.add_trace(go.Scatterpolar(
+                        r=b_vals + [b_vals[0]],
+                        theta=radar_labels + [radar_labels[0]],
+                        fill='toself',
+                        name='보장분석 전',
+                        line=dict(color='#94A3B8', width=2, dash='dot'),
+                        fillcolor='rgba(148, 163, 184, 0.22)',
+                        hovertemplate="<b>%{theta}</b><br>보장분석 전: <b>%{r:,.0f}만원</b><extra></extra>"
+                    ))
+
+                if not after_df.empty:
+                    a_row = after_df.iloc[-1]
+                    a_vals = [float(a_row.get(c, 0) or 0) for c in radar_cols]
+                    max_val = max(max_val, max(a_vals))
+                    fig_hex.add_trace(go.Scatterpolar(
+                        r=a_vals + [a_vals[0]],
+                        theta=radar_labels + [radar_labels[0]],
+                        fill='toself',
+                        name='보장분석 후 (현재)',
+                        line=dict(color='#1B365D', width=3),
+                        fillcolor='rgba(27, 54, 93, 0.28)',
+                        hovertemplate="<b>%{theta}</b><br>보장분석 후: <b>%{r:,.0f}만원</b><extra></extra>"
+                    ))
+
+                axis_max = max(5000, int(((max_val // 1000) + 1) * 1000))
+                fig_hex.update_layout(
+                    polar=dict(
+                        gridshape='linear',
+                        radialaxis=dict(visible=True, range=[0, axis_max], ticksuffix="만", gridcolor="#E2E8F0"),
+                        angularaxis=dict(tickfont=dict(size=14, color="#0F1E36"))
+                    ),
+                    showlegend=True,
+                    legend=dict(orientation="h", yanchor="bottom", y=-0.18, xanchor="center", x=0.5, font=dict(size=14)),
+                    margin=dict(t=40, b=60, l=50, r=50),
+                    height=430
+                )
+
+                with col_hex:
+                    st.plotly_chart(fig_hex, use_container_width=True)
+
+                with col_cov_tbl:
+                    st.markdown("##### 📊 3대 질병 핵심 보장 비교 (단위: 만원)")
+                    has_before = not before_df.empty
+                    has_after = not after_df.empty
+                    b_vals_tbl = [float(before_df.iloc[-1].get(c, 0) or 0) for c in radar_cols] if has_before else [None]*6
+                    a_vals_tbl = [float(after_df.iloc[-1].get(c, 0) or 0) for c in radar_cols] if has_after else [None]*6
+
+                    cov_html = '''
+                    <div style="padding-top: 10px;">
+                    <table style="width: 100%; text-align: center; border-collapse: collapse; font-size: 16px; font-family: 'Malgun Gothic', sans-serif;">
+                        <thead>
+                            <tr style="background-color: #f0f2f6; border-bottom: 2px solid #1B365D;">
+                                <th style="padding: 12px;">보장 항목</th>
+                    '''
+                    if has_before:
+                        cov_html += '<th style="padding: 12px; color:#64748B;">보장분석 전</th>'
+                    if has_after:
+                        cov_html += '<th style="padding: 12px; color:#1B365D;">보장분석 후 (현재)</th>'
+                    cov_html += '</tr></thead><tbody>'
+
+                    for i, lbl in enumerate(radar_labels):
+                        cov_html += f"<tr><td style='padding: 12px; border-bottom: 1px solid #eaeaea; font-weight: bold;'>{lbl}</td>"
+                        if has_before:
+                            bv = b_vals_tbl[i]
+                            cov_html += f"<td style='padding: 12px; border-bottom: 1px solid #eaeaea; color:#64748B;'>{bv:,.0f}만원</td>"
+                        if has_after:
+                            av = a_vals_tbl[i]
+                            diff_badge = ""
+                            if has_before and b_vals_tbl[i] is not None and av != b_vals_tbl[i]:
+                                diff = av - b_vals_tbl[i]
+                                color_d = "#CD2E3A" if diff > 0 else "#1F77B4"
+                                sign_d = "+" if diff > 0 else ""
+                                diff_badge = f" <span style='font-size:13px; color:{color_d};'>({sign_d}{diff:,.0f}만)</span>"
+                            cov_html += f"<td style='padding: 12px; border-bottom: 1px solid #eaeaea; font-weight: bold; color:#0F1E36;'>{av:,.0f}만원{diff_badge}</td>"
+                        cov_html += "</tr>"
+                    cov_html += "</tbody></table></div>"
+                    st.markdown(cov_html, unsafe_allow_html=True)
+                st.markdown("---")
+
+            terms_link_map = {}
+            if not c_ins_con.empty:
+                st.markdown("#### 📋 보유 보험 계약 목록")
+                ins_html = '''
+                <table style="width: 100%; text-align: center; border-collapse: collapse; font-size: 15px; font-family: 'Malgun Gothic', sans-serif;">
+                    <thead>
+                        <tr style="background-color: #f0f2f6; border-bottom: 2px solid #ccc;">
+                            <th style="padding: 10px;">보험사</th>
+                            <th style="padding: 10px;">상품명</th>
+                            <th style="padding: 10px;">가입일</th>
+                            <th style="padding: 10px;">납입/만기</th>
+                            <th style="padding: 10px;">월 보험료</th>
+                            <th style="padding: 10px;">상태</th>
+                            <th style="padding: 10px;">증권 · 약관</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                '''
+                for _, row in c_ins_con.iterrows():
+                    ins_co = str(row.get('보험사', ''))
+                    prod = str(row.get('상품명', ''))
+                    start_d = str(row.get('가입일', ''))
+                    term_str = str(row.get('납입/만기', ''))
+                    prem = float(row.get('월보험료', 0) or 0)
+                    is_silson = ('실손' in prod) or ('실비' in prod)
+                    prem_str = "갱신형(미표기)" if (is_silson or prem <= 0) else f"{prem:,.0f}원"
+                    stat = str(row.get('상태', '유지'))
+                    pol_url = str(row.get('증권링크', '')).strip()
+                    trm_url = str(row.get('약관링크', '')).strip()
+                    if trm_url.startswith('http'):
+                        terms_link_map[ins_co] = trm_url
+                    links = []
+                    if pol_url.startswith('http'):
+                        links.append(f"<a href='{pol_url}' target='_blank' style='text-decoration:none; padding:4px 8px; background:#1B365D; color:#fff; border-radius:6px; font-size:13px;'>📄 증권</a>")
+                    if trm_url.startswith('http'):
+                        links.append(f"<a href='{trm_url}' target='_blank' style='text-decoration:none; padding:4px 8px; background:#C8A96A; color:#fff; border-radius:6px; font-size:13px;'>📘 약관</a>")
+                    link_html = " ".join(links) if links else "-"
+                    ins_html += f"<tr><td style='padding:10px; border-bottom:1px solid #eaeaea; font-weight:bold;'>{ins_co}</td>"
+                    ins_html += f"<td style='padding:10px; border-bottom:1px solid #eaeaea; text-align:left;'>{prod}</td>"
+                    ins_html += f"<td style='padding:10px; border-bottom:1px solid #eaeaea;'>{start_d}</td>"
+                    ins_html += f"<td style='padding:10px; border-bottom:1px solid #eaeaea;'>{term_str}</td>"
+                    ins_html += f"<td style='padding:10px; border-bottom:1px solid #eaeaea; font-weight:bold;'>{prem_str}</td>"
+                    ins_html += f"<td style='padding:10px; border-bottom:1px solid #eaeaea;'>{stat}</td>"
+                    ins_html += f"<td style='padding:10px; border-bottom:1px solid #eaeaea;'>{link_html}</td></tr>"
+                ins_html += "</tbody></table><br>"
+                st.markdown(ins_html, unsafe_allow_html=True)
+                st.markdown("---")
+
+            st.markdown("#### 🔍 질병명 · 수술명 보상 특약 검색")
+            st.caption("수술비·진단비 청구 시 질병명이나 수술명을 입력하면, 가입된 특약과 약관 기준 보상 가능 담보를 바로 찾아줍니다.")
+
+            sc1, sc2 = st.columns([3, 1])
+            with sc1:
+                query = st.text_input(
+                    "질병명 또는 수술명 검색",
+                    placeholder="예: 용종, 백내장, 치핵, 맹장, 자궁근종, 골절, 디스크, 암, 뇌졸중 등",
+                    key=f"ins_claim_search_{client}"
+                ).strip()
+            with sc2:
+                st.markdown("<br>", unsafe_allow_html=True)
+                surgery_only = st.checkbox("수술 특약만 보기", value=False, key=f"ins_surg_only_{client}")
+
+            if not c_ins_rid.empty:
+                search_df = c_ins_rid.copy()
+                if surgery_only and '보장구분' in search_df.columns:
+                    search_df = search_df[search_df['보장구분'].str.contains('수술|실손', na=False)]
+
+                if query:
+                    tokens = [t.strip() for t in query.replace(',', ' ').split() if t.strip()]
+                    searchable = (
+                        search_df.get('담보/특약명', '') + ' ' +
+                        search_df.get('보장구분', '') + ' ' +
+                        search_df.get('보상키워드', '') + ' ' +
+                        search_df.get('지급조건/주의사항', '')
+                    )
+                    mask = pd.Series(True, index=search_df.index)
+                    for tok in tokens:
+                        mask = mask & searchable.str.contains(tok, case=False, na=False, regex=False)
+                    matched = search_df[mask]
+
+                    if not matched.empty:
+                        st.success(f"✅ **'{query}'** 관련 보상 검토 가능 특약 **{len(matched)}건**을 찾았습니다.")
+                        m_html = '''
+                        <table style="width: 100%; text-align: left; border-collapse: collapse; font-size: 15px; font-family: 'Malgun Gothic', sans-serif;">
+                            <thead>
+                                <tr style="background-color: #EDF2FA; border-bottom: 2px solid #1B365D;">
+                                    <th style="padding: 10px;">보험사</th>
+                                    <th style="padding: 10px;">보상 가능 특약명</th>
+                                    <th style="padding: 10px;">가입금액</th>
+                                    <th style="padding: 10px;">구분</th>
+                                    <th style="padding: 10px;">약관 기준 안내 · 주의사항</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                        '''
+                        for _, r in matched.iterrows():
+                            co = r.get('보험사', '')
+                            t_url = terms_link_map.get(co, '')
+                            co_badge = f"<b>{co}</b><br><a href='{t_url}' target='_blank' style='font-size:12px; color:#1B365D;'>📘 약관확인</a>" if t_url else f"<b>{co}</b>"
+                            m_html += f"<tr><td style='padding:10px; border-bottom:1px solid #eaeaea;'>{co_badge}</td>"
+                            m_html += f"<td style='padding:10px; border-bottom:1px solid #eaeaea; font-weight:bold; color:#0F1E36;'>{r.get('담보/특약명','')}</td>"
+                            m_html += f"<td style='padding:10px; border-bottom:1px solid #eaeaea; color:#CD2E3A; font-weight:bold;'>{r.get('가입금액','')}</td>"
+                            m_html += f"<td style='padding:10px; border-bottom:1px solid #eaeaea;'>{r.get('보장구분','')}</td>"
+                            m_html += f"<td style='padding:10px; border-bottom:1px solid #eaeaea; font-size:14px; color:#444;'>{r.get('지급조건/주의사항','')}</td></tr>"
+                        m_html += "</tbody></table><br>"
+                        st.markdown(m_html, unsafe_allow_html=True)
+                        st.caption("※ 실제 보험금 지급 여부는 진단코드(KCD) 및 약관의 수술분류표·부담보 기간을 최종 확인해 주세요.")
+                    else:
+                        st.warning(f"'{query}'와 일치하는 특약이 없습니다. 다른 질병명·수술명(예: 용종, 백내장, 골절, 암, 실손 등)으로 검색해 보세요.")
+                else:
+                    with st.expander(f"📋 전체 가입 특약 목록 보기 (총 {len(search_df)}건)"):
+                        display_cols = [c for c in ['보험사', '상품명', '담보/특약명', '가입금액', '보장구분', '지급조건/주의사항'] if c in search_df.columns]
+                        st.dataframe(search_df[display_cols], use_container_width=True, hide_index=True)
+            else:
+                st.info("등록된 특약 상세 정보가 아직 없습니다.")
     else:
         st.info("👆 위 검색창을 클릭하여 조회할 고객을 선택해 주세요.")
 
 # ==========================================
-# 🛡️ 두 번째 탭: 보장성보험 관리 (육각형 보장분석 + 계약현황 + 특약검색)
+# 2️⃣ 두 번째 탭: 랩어카운트 평균수익률
 # ==========================================
 with tabs[1]:
-    st.header("🩺 고객별 보장성보험 및 보장분석")
-    ins_clients = set()
-    for _idf in [df_ins_contract, df_ins_analysis, df_ins_rider]:
-        if not _idf.empty and '고객명' in _idf.columns:
-            ins_clients.update(_idf["고객명"].dropna().unique())
-    ins_client_list = sorted(list(ins_clients))
-    
-    selected_ins_client = st.selectbox("👤 보험 고객 선택:", ["--- 고객을 선택하세요 ---"] + ins_client_list, key="ins_tab_client_select")
-    
-    if selected_ins_client != "--- 고객을 선택하세요 ---":
-        ic_name = selected_ins_client
-        safe_ic_name = mask_name(ic_name)
-        
-        c_ins_con = df_ins_contract[df_ins_contract["고객명"] == ic_name].copy() if not df_ins_contract.empty else pd.DataFrame()
-        c_ins_rid = df_ins_rider[df_ins_rider["고객명"] == ic_name].copy() if not df_ins_rider.empty else pd.DataFrame()
-        c_ins_ana = df_ins_analysis[df_ins_analysis["고객명"] == ic_name].copy() if not df_ins_analysis.empty else pd.DataFrame()
-        
-        st.markdown(f"## {safe_ic_name} 고객님 보장분석 및 보험 현황")
-        
-        if not c_ins_con.empty:
-            active_ins = c_ins_con[c_ins_con.get('상태', '유지').astype(str).str.strip() != '해지'] if '상태' in c_ins_con.columns else c_ins_con
-            non_silson = active_ins[~active_ins['상품명'].astype(str).str.contains('실손|실비', na=False)] if '상품명' in active_ins.columns else active_ins
-            total_premium = non_silson['월보험료'].sum() if '월보험료' in non_silson.columns else 0
-            
-            ic1, ic2 = st.columns(2)
-            ic1.metric("유지 중인 보장성보험", f"{len(active_ins)}건")
-            ic2.metric("월 총 보험료 (실손 제외)", f"{total_premium:,.0f}원")
-        st.markdown("---")
-        
-        # 🔷 육각형 보장분석 레이더 그래프 + 3대질병 요약표
-        if not c_ins_ana.empty:
-            st.markdown("#### 🔷 3대 질병 진단비 · 수술비 육각형 보장분석")
-            col_hex, col_cov_tbl = st.columns([1.15, 1.15])
-            
-            radar_cols = ['암진단비(만원)', '뇌진단비(만원)', '심장진단비(만원)', '암수술비(만원)', '뇌수술비(만원)', '심장수술비(만원)']
-            radar_labels = ['암 진단비', '뇌 진단비', '심장 진단비', '암 수술비', '뇌 수술비', '심장 수술비']
-            
-            before_df = c_ins_ana[c_ins_ana['구분'].str.contains('전', na=False)]
-            after_df = c_ins_ana[~c_ins_ana['구분'].str.contains('전', na=False)]
-            
-            max_val = 0
-            fig_hex = go.Figure()
-            
-            if not before_df.empty:
-                b_row = before_df.iloc[-1]
-                b_vals = [float(b_row.get(c, 0) or 0) for c in radar_cols]
-                max_val = max(max_val, max(b_vals))
-                fig_hex.add_trace(go.Scatterpolar(
-                    r=b_vals + [b_vals[0]],
-                    theta=radar_labels + [radar_labels[0]],
-                    fill='toself',
-                    name='보장분석 전',
-                    line=dict(color='#94A3B8', width=2, dash='dot'),
-                    fillcolor='rgba(148, 163, 184, 0.22)',
-                    hovertemplate="<b>%{theta}</b><br>보장분석 전: <b>%{r:,.0f}만원</b><extra></extra>"
-                ))
-            
-            if not after_df.empty:
-                a_row = after_df.iloc[-1]
-                a_vals = [float(a_row.get(c, 0) or 0) for c in radar_cols]
-                max_val = max(max_val, max(a_vals))
-                fig_hex.add_trace(go.Scatterpolar(
-                    r=a_vals + [a_vals[0]],
-                    theta=radar_labels + [radar_labels[0]],
-                    fill='toself',
-                    name='보장분석 후 (현재)',
-                    line=dict(color='#1B365D', width=3),
-                    fillcolor='rgba(27, 54, 93, 0.28)',
-                    hovertemplate="<b>%{theta}</b><br>보장분석 후: <b>%{r:,.0f}만원</b><extra></extra>"
-                ))
-            
-            axis_max = max(5000, int(((max_val // 1000) + 1) * 1000))
-            fig_hex.update_layout(
-                polar=dict(
-                    gridshape='linear',
-                    radialaxis=dict(visible=True, range=[0, axis_max], ticksuffix="만", gridcolor="#E2E8F0"),
-                    angularaxis=dict(tickfont=dict(size=14, color="#0F1E36"))
-                ),
-                showlegend=True,
-                legend=dict(orientation="h", yanchor="bottom", y=-0.18, xanchor="center", x=0.5, font=dict(size=14)),
-                margin=dict(t=40, b=60, l=50, r=50),
-                height=430
-            )
-            
-            with col_hex:
-                st.plotly_chart(fig_hex, use_container_width=True)
-                
-            with col_cov_tbl:
-                st.markdown("##### 📊 3대 질병 핵심 보장 비교 (단위: 만원)")
-                has_before = not before_df.empty
-                has_after = not after_df.empty
-                b_vals_tbl = [float(before_df.iloc[-1].get(c, 0) or 0) for c in radar_cols] if has_before else [None]*6
-                a_vals_tbl = [float(after_df.iloc[-1].get(c, 0) or 0) for c in radar_cols] if has_after else [None]*6
-                
-                cov_html = '''
-                <div style="padding-top: 10px;">
-                <table style="width: 100%; text-align: center; border-collapse: collapse; font-size: 16px; font-family: 'Malgun Gothic', sans-serif;">
-                    <thead>
-                        <tr style="background-color: #f0f2f6; border-bottom: 2px solid #1B365D;">
-                            <th style="padding: 12px;">보장 항목</th>
-                '''
-                if has_before:
-                    cov_html += '<th style="padding: 12px; color:#64748B;">보장분석 전</th>'
-                if has_after:
-                    cov_html += '<th style="padding: 12px; color:#1B365D;">보장분석 후 (현재)</th>'
-                cov_html += '</tr></thead><tbody>'
-                
-                for i, lbl in enumerate(radar_labels):
-                    cov_html += f"<tr><td style='padding: 12px; border-bottom: 1px solid #eaeaea; font-weight: bold;'>{lbl}</td>"
-                    if has_before:
-                        bv = b_vals_tbl[i]
-                        cov_html += f"<td style='padding: 12px; border-bottom: 1px solid #eaeaea; color:#64748B;'>{bv:,.0f}만원</td>"
-                    if has_after:
-                        av = a_vals_tbl[i]
-                        diff_badge = ""
-                        if has_before and b_vals_tbl[i] is not None and av != b_vals_tbl[i]:
-                            diff = av - b_vals_tbl[i]
-                            color_d = "#CD2E3A" if diff > 0 else "#1F77B4"
-                            sign_d = "+" if diff > 0 else ""
-                            diff_badge = f" <span style='font-size:13px; color:{color_d};'>({sign_d}{diff:,.0f}만)</span>"
-                        cov_html += f"<td style='padding: 12px; border-bottom: 1px solid #eaeaea; font-weight: bold; color:#0F1E36;'>{av:,.0f}만원{diff_badge}</td>"
-                    cov_html += "</tr>"
-                cov_html += "</tbody></table></div>"
-                st.markdown(cov_html, unsafe_allow_html=True)
-            st.markdown("---")
-        
-        terms_link_map = {}
-        if not c_ins_con.empty:
-            st.markdown("#### 📋 보유 보험 계약 목록")
-            ins_html = '''
-            <table style="width: 100%; text-align: center; border-collapse: collapse; font-size: 15px; font-family: 'Malgun Gothic', sans-serif;">
-                <thead>
-                    <tr style="background-color: #f0f2f6; border-bottom: 2px solid #ccc;">
-                        <th style="padding: 10px;">보험사</th>
-                        <th style="padding: 10px;">상품명</th>
-                        <th style="padding: 10px;">가입일</th>
-                        <th style="padding: 10px;">납입/만기</th>
-                        <th style="padding: 10px;">월 보험료</th>
-                        <th style="padding: 10px;">상태</th>
-                        <th style="padding: 10px;">증권 · 약관</th>
-                    </tr>
-                </thead>
-                <tbody>
-            '''
-            for _, row in c_ins_con.iterrows():
-                ins_co = str(row.get('보험사', ''))
-                prod = str(row.get('상품명', ''))
-                start_d = str(row.get('가입일', ''))
-                term_str = str(row.get('납입/만기', ''))
-                prem = float(row.get('월보험료', 0) or 0)
-                is_silson = ('실손' in prod) or ('실비' in prod)
-                prem_str = "갱신형(미표기)" if (is_silson or prem <= 0) else f"{prem:,.0f}원"
-                stat = str(row.get('상태', '유지'))
-                pol_url = str(row.get('증권링크', '')).strip()
-                trm_url = str(row.get('약관링크', '')).strip()
-                if trm_url.startswith('http'):
-                    terms_link_map[ins_co] = trm_url
-                links = []
-                if pol_url.startswith('http'):
-                    links.append(f"<a href='{pol_url}' target='_blank' style='text-decoration:none; padding:4px 8px; background:#1B365D; color:#fff; border-radius:6px; font-size:13px;'>📄 증권</a>")
-                if trm_url.startswith('http'):
-                    links.append(f"<a href='{trm_url}' target='_blank' style='text-decoration:none; padding:4px 8px; background:#C8A96A; color:#fff; border-radius:6px; font-size:13px;'>📘 약관</a>")
-                link_html = " ".join(links) if links else "-"
-                ins_html += f"<tr><td style='padding:10px; border-bottom:1px solid #eaeaea; font-weight:bold;'>{ins_co}</td>"
-                ins_html += f"<td style='padding:10px; border-bottom:1px solid #eaeaea; text-align:left;'>{prod}</td>"
-                ins_html += f"<td style='padding:10px; border-bottom:1px solid #eaeaea;'>{start_d}</td>"
-                ins_html += f"<td style='padding:10px; border-bottom:1px solid #eaeaea;'>{term_str}</td>"
-                ins_html += f"<td style='padding:10px; border-bottom:1px solid #eaeaea; font-weight:bold;'>{prem_str}</td>"
-                ins_html += f"<td style='padding:10px; border-bottom:1px solid #eaeaea;'>{stat}</td>"
-                ins_html += f"<td style='padding:10px; border-bottom:1px solid #eaeaea;'>{link_html}</td></tr>"
-            ins_html += "</tbody></table><br>"
-            st.markdown(ins_html, unsafe_allow_html=True)
-            st.markdown("---")
-            
-        st.markdown("#### 🔍 질병명 · 수술명 보상 특약 검색")
-        st.caption("수술비·진단비 청구 시 질병명이나 수술명을 입력하면, 가입된 특약과 약관 기준 보상 가능 담보를 바로 찾아줍니다.")
-        
-        sc1, sc2 = st.columns([3, 1])
-        with sc1:
-            query = st.text_input(
-                "질병명 또는 수술명 검색",
-                placeholder="예: 용종, 백내장, 치핵, 맹장, 자궁근종, 골절, 디스크, 암, 뇌졸중 등",
-                key=f"ins_claim_search_{ic_name}"
-            ).strip()
-        with sc2:
-            st.markdown("<br>", unsafe_allow_html=True)
-            surgery_only = st.checkbox("수술 특약만 보기", value=False, key=f"ins_surg_only_{ic_name}")
-        
-        if not c_ins_rid.empty:
-            search_df = c_ins_rid.copy()
-            if surgery_only and '보장구분' in search_df.columns:
-                search_df = search_df[search_df['보장구분'].str.contains('수술|실손', na=False)]
-            
-            if query:
-                tokens = [t.strip() for t in query.replace(',', ' ').split() if t.strip()]
-                searchable = (
-                    search_df.get('담보/특약명', '') + ' ' +
-                    search_df.get('보장구분', '') + ' ' +
-                    search_df.get('보상키워드', '') + ' ' +
-                    search_df.get('지급조건/주의사항', '')
-                )
-                mask = pd.Series(True, index=search_df.index)
-                for tok in tokens:
-                    mask = mask & searchable.str.contains(tok, case=False, na=False, regex=False)
-                matched = search_df[mask]
-                
-                if not matched.empty:
-                    st.success(f"✅ **'{query}'** 관련 보상 검토 가능 특약 **{len(matched)}건**을 찾았습니다.")
-                    m_html = '''
-                    <table style="width: 100%; text-align: left; border-collapse: collapse; font-size: 15px; font-family: 'Malgun Gothic', sans-serif;">
-                        <thead>
-                            <tr style="background-color: #EDF2FA; border-bottom: 2px solid #1B365D;">
-                                <th style="padding: 10px;">보험사</th>
-                                <th style="padding: 10px;">보상 가능 특약명</th>
-                                <th style="padding: 10px;">가입금액</th>
-                                <th style="padding: 10px;">구분</th>
-                                <th style="padding: 10px;">약관 기준 안내 · 주의사항</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                    '''
-                    for _, r in matched.iterrows():
-                        co = r.get('보험사', '')
-                        t_url = terms_link_map.get(co, '')
-                        co_badge = f"<b>{co}</b><br><a href='{t_url}' target='_blank' style='font-size:12px; color:#1B365D;'>📘 약관확인</a>" if t_url else f"<b>{co}</b>"
-                        m_html += f"<tr><td style='padding:10px; border-bottom:1px solid #eaeaea;'>{co_badge}</td>"
-                        m_html += f"<td style='padding:10px; border-bottom:1px solid #eaeaea; font-weight:bold; color:#0F1E36;'>{r.get('담보/특약명','')}</td>"
-                        m_html += f"<td style='padding:10px; border-bottom:1px solid #eaeaea; color:#CD2E3A; font-weight:bold;'>{r.get('가입금액','')}</td>"
-                        m_html += f"<td style='padding:10px; border-bottom:1px solid #eaeaea;'>{r.get('보장구분','')}</td>"
-                        m_html += f"<td style='padding:10px; border-bottom:1px solid #eaeaea; font-size:14px; color:#444;'>{r.get('지급조건/주의사항','')}</td></tr>"
-                    m_html += "</tbody></table><br>"
-                    st.markdown(m_html, unsafe_allow_html=True)
-                    st.caption("※ 실제 보험금 지급 여부는 진단코드(KCD) 및 약관의 수술분류표·부담보 기간을 최종 확인해 주세요.")
-                else:
-                    st.warning(f"'{query}'와 일치하는 특약이 없습니다. 다른 질병명·수술명(예: 용종, 백내장, 골절, 암, 실손 등)으로 검색해 보세요.")
-            else:
-                with st.expander(f"📋 전체 가입 특약 목록 보기 (총 {len(search_df)}건)"):
-                    display_cols = [c for c in ['보험사', '상품명', '담보/특약명', '가입금액', '보장구분', '지급조건/주의사항'] if c in search_df.columns]
-                    st.dataframe(search_df[display_cols], use_container_width=True, hide_index=True)
-        else:
-            st.info("등록된 특약 상세 정보가 아직 없습니다.")
-    else:
-        st.info("👆 위 검색창을 클릭하여 조회할 보험 고객을 선택해 주세요.")
-
-# ==========================================
-# 3️⃣ 세 번째 탭: 랩어카운트 평균수익률
-# ==========================================
-with tabs[2]:
     st.header("🏆 가입 연도 및 투자 종류별 평균 수익률")
     if not df_rap.empty:
         if '수익률(%)' in df_rap.columns:
@@ -1296,9 +1281,9 @@ with tabs[2]:
         st.info("현재 분석 가능한 랩어카운트 데이터가 없습니다.")
 
 # ==========================================
-# 4️⃣ 네 번째 탭: 본사 대표계좌 운용성과
+# 3️⃣ 세 번째 탭: 본사 대표계좌 운용성과
 # ==========================================
-with tabs[3]:
+with tabs[2]:
     st.header("🏢 본사 대표계좌 운용성과")
     if not rep_df.empty and '기준일' in rep_df.columns:
         clean_rep_df = rep_df.dropna(subset=['기준일']).copy()
