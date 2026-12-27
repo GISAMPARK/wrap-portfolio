@@ -427,9 +427,11 @@ def load_ins_analysis():
             df = df[(df['고객명'] != '') & (df['고객명'] != 'nan') & (df['고객명'] != 'None')]
         if '구분' in df.columns:
             df['구분'] = df['구분'].fillna('보장분석 후').astype(str).str.strip()
-        for c in ['암진단비(만원)', '뇌진단비(만원)', '심장진단비(만원)', '암수술비(만원)', '뇌수술비(만원)', '심장수술비(만원)']:
+        for c in ['암진단비(만원)', '뇌진단비(만원)', '심장진단비(만원)', '암수술비(만원)', '뇌수술비(만원)', '심장수술비(만원)', '질병1종(만원)', '질병2종(만원)', '질병3종(만원)', '질병4종(만원)', '질병5종(만원)']:
             if c in df.columns:
                 df[c] = pd.to_numeric(df[c].astype(str).str.replace(r'[^0-9.-]', '', regex=True), errors='coerce').fillna(0)
+        if '수술비합산기준' in df.columns:
+            df['수술비합산기준'] = df['수술비합산기준'].fillna('').astype(str).str.strip()
         return df
     except:
         return pd.DataFrame()
@@ -1084,6 +1086,21 @@ with tabs[0]:
                         cov_html += "</tr>"
                     cov_html += "</tbody></table></div>"
                     st.markdown(cov_html, unsafe_allow_html=True)
+                
+                # 합산 기준 안내 & 질병 1~5종 수술비 카드
+                latest_ana = after_df.iloc[-1] if not after_df.empty else before_df.iloc[-1]
+                note_sum = str(latest_ana.get('수술비합산기준', '')).strip()
+                if note_sum:
+                    st.info(f"💡 **수술비 약관 합산 기준**: {note_sum}")
+                
+                종_cols = ['질병1종(만원)', '질병2종(만원)', '질병3종(만원)', '질병4종(만원)', '질병5종(만원)']
+                if all(c in c_ins_ana.columns for c in 종_cols):
+                    종_vals = [float(latest_ana.get(c, 0) or 0) for c in 종_cols]
+                    if sum(종_vals) > 0:
+                        st.markdown("##### 🏥 질병 1~5종 수술비")
+                        zc = st.columns(5)
+                        for idx, (lbl_z, val_z) in enumerate(zip(['1종 수술비', '2종 수술비', '3종 수술비', '4종 수술비', '5종 수술비'], 종_vals)):
+                            zc[idx].metric(lbl_z, f"{val_z:,.0f}만원")
                 st.markdown("---")
 
             terms_link_map = {}
