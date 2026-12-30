@@ -1503,11 +1503,13 @@ if st.session_state.get("is_admin", False):
         st.caption("※ 왼쪽 설정 메뉴에서 [관리자 모드 잠그기]를 누르면 이 탭은 화면에서 완전히 사라집니다.")
 
         if not df_rap.empty:
-            active_rap = df_rap[df_rap.get('비고', '운용중').astype(str).str.strip() != '해지'].copy() if '비고' in df_rap.columns else df_rap.copy()
-            if not active_rap.empty:
-                latest_rap = active_rap.sort_values('날짜').groupby(['고객명', '계좌명'], as_index=False).tail(1).copy()
+            latest_all_rap = df_rap.sort_values('날짜').groupby(['고객명', '계좌명'], as_index=False).tail(1).copy()
+            latest_rap = latest_all_rap[latest_all_rap.get('비고', '운용중').astype(str).str.strip() != '해지'].copy() if '비고' in latest_all_rap.columns else latest_all_rap.copy()
+            if not latest_rap.empty:
                 latest_ref_dt = latest_rap['날짜'].max()
                 latest_ref_str = latest_ref_dt.strftime('%Y-%m-%d') if isinstance(latest_ref_dt, pd.Timestamp) else str(latest_ref_dt)[:10]
+                # 최신 기준일에 운용중인 계좌만 유지 (과거에 이미 종료·해지되어 최신 기준일에 없는 계좌 제외)
+                latest_rap = latest_rap[latest_rap['날짜'] == latest_ref_dt].copy()
                 st.info(f"📅 **마지막 기재 기준일: {latest_ref_str}** | 아래 표의 수익률과 성과보수는 **총 투자금(전년도 정산 후 랩어카운트 총 금액)** 대비 최신 평가금액 기준으로 계산됩니다.")
 
                 # 고객별 랩 성과보수 유형 (10%-30% vs 8%-20%)
@@ -1628,25 +1630,21 @@ if st.session_state.get("is_admin", False):
                     mode_label = f"가상 수익률 +{sim_target_pct}% 적용 기준" if sim_target_pct is not None else f"{latest_ref_str} 평가액 vs 총 투자금 기준"
                     st.markdown(f"#### 📋 고객별 랩어카운트 성과보수 예상 상세 ({mode_label})")
 
-                    tbl_html = '''
-                    <table style="width:100%; border-collapse:collapse; font-size:14px; font-family:'Malgun Gothic',sans-serif;">
-                        <thead>
-                            <tr style="background:#0F1E36; color:#FFFFFF; text-align:center;">
-                                <th style="padding:10px;">고객명</th>
-                                <th style="padding:10px;">계좌명</th>
-                                <th style="padding:10px;">계약일(연차)</th>
-                                <th style="padding:10px;">유형</th>
-                                <th style="padding:10px;">정산예정</th>
-                                <th style="padding:10px; text-align:right;">총 투자금</th>
-                                <th style="padding:10px; text-align:right;">기준 평가금액</th>
-                                <th style="padding:10px; text-align:right;">총투자금 대비</th>
-                                <th style="padding:10px; text-align:right;">기준초과수익</th>
-                                <th style="padding:10px; text-align:right;">예상 총 성과보수</th>
-                                <th style="padding:10px; text-align:right; background:#1E3A8A;">내 예상 수령액</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                    '''
+                    tbl_rows = []
+                    tbl_rows.append('<table style="width:100%; border-collapse:collapse; font-size:14px; font-family:\'Malgun Gothic\',sans-serif;">')
+                    tbl_rows.append('<thead><tr style="background:#0F1E36; color:#FFFFFF; text-align:center;">'
+                        '<th style="padding:10px;">고객명</th>'
+                        '<th style="padding:10px;">계좌명</th>'
+                        '<th style="padding:10px;">계약일(연차)</th>'
+                        '<th style="padding:10px;">유형</th>'
+                        '<th style="padding:10px;">정산예정</th>'
+                        '<th style="padding:10px; text-align:right;">총 투자금</th>'
+                        '<th style="padding:10px; text-align:right;">기준 평가금액</th>'
+                        '<th style="padding:10px; text-align:right;">총투자금 대비</th>'
+                        '<th style="padding:10px; text-align:right;">기준초과수익</th>'
+                        '<th style="padding:10px; text-align:right;">예상 총 성과보수</th>'
+                        '<th style="padding:10px; text-align:right; background:#1E3A8A;">내 예상 수령액</th>'
+                        '</tr></thead><tbody>')
                     for _, fr in fee_df.iterrows():
                         has_fee = fr["총성과보수"] > 0
                         row_bg = "#F0FDF4" if has_fee else "#FFFFFF"
@@ -1660,35 +1658,36 @@ if st.session_state.get("is_admin", False):
                             yr_badge = f"<span style='background:#E0F2FE; color:#0369A1; padding:2px 6px; border-radius:4px; font-size:12px; font-weight:bold;'>{fr['연차']}</span>"
                         fee_txt = f"<b>{fr['총성과보수']:,.0f}원</b>" if has_fee else f"<span style='color:#94A3B8;'>0원 (허들까지 +{fr['허들까지남은(%)']:.1f}%p)</span>"
                         my_txt = f"<b style='color:#15803D;'>{fr['내예상수령액']:,.0f}원</b>" if has_fee else "<span style='color:#94A3B8;'>0원</span>"
-                        tbl_html += f"""
-                        <tr style="background:{row_bg}; border-bottom:1px solid #E2E8F0;">
-                            <td style="padding:9px; text-align:center; font-weight:bold;">{fr['고객명']}</td>
-                            <td style="padding:9px; text-align:center;">{fr['계좌명']}</td>
-                            <td style="padding:9px; text-align:center; white-space:nowrap;">{fr['계약일']} {yr_badge}</td>
-                            <td style="padding:9px; text-align:center;"><span style="background:#EFF6FF; color:#1D4ED8; padding:2px 6px; border-radius:4px; font-size:12px; font-weight:bold;">{fr['보수유형']}</span></td>
-                            <td style="padding:9px; text-align:center;">{fr['정산예정']}</td>
-                            <td style="padding:9px; text-align:right;">{fr['총투자금']:,.0f}원</td>
-                            <td style="padding:9px; text-align:right;">{fr['기준평가액']:,.0f}원</td>
-                            <td style="padding:9px; text-align:right; color:{ret_color}; font-weight:bold;">{fr['수익률(%)']:+.2f}%</td>
-                            <td style="padding:9px; text-align:right;">{fr['허들초과수익']:,.0f}원</td>
-                            <td style="padding:9px; text-align:right;">{fee_txt}</td>
-                            <td style="padding:9px; text-align:right; background:{'#DCFCE7' if has_fee else '#F8FAFC'};">{my_txt}</td>
-                        </tr>
-                        """
-                    tbl_html += f"""
-                        <tr style="background:#F1F5F9; border-top:2px solid #0F1E36; font-weight:bold;">
-                            <td colspan="5" style="padding:10px; text-align:center;">합계 ({tot_accounts}개 계좌)</td>
-                            <td style="padding:10px; text-align:right;">{tot_inv_sum:,.0f}원</td>
-                            <td style="padding:10px; text-align:right;">{fee_df['기준평가액'].sum():,.0f}원</td>
-                            <td style="padding:10px; text-align:right;">{((fee_df['기준평가액'].sum() - tot_inv_sum) / tot_inv_sum * 100.0):+.2f}%</td>
-                            <td style="padding:10px; text-align:right;">{fee_df['허들초과수익'].sum():,.0f}원</td>
-                            <td style="padding:10px; text-align:right; color:#0F1E36;">{tot_perf_fee:,.0f}원</td>
-                            <td style="padding:10px; text-align:right; color:#15803D; background:#DCFCE7;">{tot_my_fee:,.0f}원</td>
-                        </tr>
-                        </tbody>
-                    </table><br>
-                    """
-                    st.markdown(tbl_html, unsafe_allow_html=True)
+                        my_bg = "#DCFCE7" if has_fee else "#F8FAFC"
+                        tbl_rows.append(
+                            f'<tr style="background:{row_bg}; border-bottom:1px solid #E2E8F0;">'
+                            f'<td style="padding:9px; text-align:center; font-weight:bold;">{fr["고객명"]}</td>'
+                            f'<td style="padding:9px; text-align:center;">{fr["계좌명"]}</td>'
+                            f'<td style="padding:9px; text-align:center; white-space:nowrap;">{fr["계약일"]} {yr_badge}</td>'
+                            f'<td style="padding:9px; text-align:center;"><span style="background:#EFF6FF; color:#1D4ED8; padding:2px 6px; border-radius:4px; font-size:12px; font-weight:bold;">{fr["보수유형"]}</span></td>'
+                            f'<td style="padding:9px; text-align:center;">{fr["정산예정"]}</td>'
+                            f'<td style="padding:9px; text-align:right;">{fr["총투자금"]:,.0f}원</td>'
+                            f'<td style="padding:9px; text-align:right;">{fr["기준평가액"]:,.0f}원</td>'
+                            f'<td style="padding:9px; text-align:right; color:{ret_color}; font-weight:bold;">{fr["수익률(%)"]:+.2f}%</td>'
+                            f'<td style="padding:9px; text-align:right;">{fr["허들초과수익"]:,.0f}원</td>'
+                            f'<td style="padding:9px; text-align:right;">{fee_txt}</td>'
+                            f'<td style="padding:9px; text-align:right; background:{my_bg};">{my_txt}</td>'
+                            f'</tr>'
+                        )
+                    tot_eval_sum = fee_df["기준평가액"].sum()
+                    tot_ret_pct = ((tot_eval_sum - tot_inv_sum) / tot_inv_sum * 100.0) if tot_inv_sum > 0 else 0.0
+                    tbl_rows.append(
+                        f'<tr style="background:#F1F5F9; border-top:2px solid #0F1E36; font-weight:bold;">'
+                        f'<td colspan="5" style="padding:10px; text-align:center;">합계 ({tot_accounts}개 계좌)</td>'
+                        f'<td style="padding:10px; text-align:right;">{tot_inv_sum:,.0f}원</td>'
+                        f'<td style="padding:10px; text-align:right;">{tot_eval_sum:,.0f}원</td>'
+                        f'<td style="padding:10px; text-align:right;">{tot_ret_pct:+.2f}%</td>'
+                        f'<td style="padding:10px; text-align:right;">{fee_df["허들초과수익"].sum():,.0f}원</td>'
+                        f'<td style="padding:10px; text-align:right; color:#0F1E36;">{tot_perf_fee:,.0f}원</td>'
+                        f'<td style="padding:10px; text-align:right; color:#15803D; background:#DCFCE7;">{tot_my_fee:,.0f}원</td>'
+                        f'</tr></tbody></table><br>'
+                    )
+                    st.markdown("".join(tbl_rows), unsafe_allow_html=True)
 
                     # 월별 정산 일정 요약
                     st.markdown("#### 📅 월별 정산 도래 계좌 현황")
