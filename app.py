@@ -1515,26 +1515,18 @@ if st.session_state.get("is_admin", False):
                 # 고객별 랩 성과보수 유형 (10%-30% vs 8%-20%)
                 FEE_10_30_CLIENTS = {"박윤택", "이영국", "임경희"}
 
-                c_opt1, c_opt2 = st.columns([1, 2])
-                with c_opt1:
-                    my_share_pct = st.number_input(
-                        "내 예상 수령 비율 (%)",
-                        min_value=0.0, max_value=100.0, value=50.0, step=5.0,
-                        help="유안타증권 총 성과보수 중 투자권유대행인 본인이 수령하는 예상 비율(%)"
-                    )
-                with c_opt2:
-                    sim_mode = st.radio(
-                        "계산 기준 선택",
-                        ["현재 평가자산 기준", "가상 목표 수익률 시뮬레이션"],
-                        horizontal=True,
-                        key="admin_fee_sim_mode"
-                    )
+                sim_mode = st.radio(
+                    "계산 기준 선택",
+                    ["현재 평가자산 기준", "가상 목표 수익률 시뮬레이션"],
+                    horizontal=True,
+                    key="admin_fee_sim_mode"
+                )
 
                 sim_target_pct = None
                 if sim_mode == "가상 목표 수익률 시뮬레이션":
                     sim_target_pct = st.slider(
-                        "가상 총 투자금 대비 수익률 (%) 설정 (예: +25% 도달 시 예상 성과보수)",
-                        min_value=8, max_value=80, value=25, step=1
+                        "가상 총 투자금 대비 수익률 (%) 설정 (예: +25% 도달 시 예상 성과보수 및 내 수수료)",
+                        min_value=8, max_value=100, value=25, step=1
                     )
 
                 fee_rows = []
@@ -1565,30 +1557,37 @@ if st.session_state.get("is_admin", False):
                     else:
                         calc_eval = eval_amt
 
-                    profit = calc_eval - tot_inv
-                    ret_pct = (profit / tot_inv) * 100.0
-                    hurdle_amt = tot_inv * hurdle_rate
-                    excess_profit = max(0.0, profit - hurdle_amt)
-                    total_perf_fee = excess_profit * perf_rate
-                    my_expected_fee = total_perf_fee * (my_share_pct / 100.0)
-
-                    # 계약일 기준 연차(1년차/2년차/3년차) 및 정산예정 월/일 계산
+                    # 계약일 기준 연차(1년차/2년차/3년차), 정산예정 월/일, 그리고 미국랩 2026-04-01 이후 50% 여부 판정
                     settle_md = "-"
                     settle_month = 99
                     year_stage = "-"
                     year_num = 1
+                    is_us_wrap = ("미국" in acc) or ("글로벌" in acc) or ("홈런" in acc)
+                    my_rate_after_team = 0.60
                     try:
                         s_ts = pd.to_datetime(start_dt, errors='coerce')
                         r_ts = pd.to_datetime(row_dt, errors='coerce')
                         if pd.notna(s_ts):
                             settle_md = f"{s_ts.month:02d}월 {s_ts.day:02d}일"
                             settle_month = s_ts.month
+                            if is_us_wrap and s_ts >= pd.Timestamp("2026-04-01"):
+                                my_rate_after_team = 0.50
                             if pd.notna(r_ts):
                                 full_years = (r_ts.year - s_ts.year) - (1 if (r_ts.month, r_ts.day) < (s_ts.month, s_ts.day) else 0)
                                 year_num = max(1, full_years + 1)
                                 year_stage = f"{year_num}년차"
                     except:
                         pass
+
+                    profit = calc_eval - tot_inv
+                    ret_pct = (profit / tot_inv) * 100.0
+                    hurdle_amt = tot_inv * hurdle_rate
+                    excess_profit = max(0.0, profit - hurdle_amt)
+                    total_perf_fee = excess_profit * perf_rate
+                    # 랩운용팀 30% 제외 후 나머지(70%)에서 60% (미국랩 2026년 4월 이후 가입자는 50%)
+                    after_team_fee = total_perf_fee * 0.70
+                    my_expected_fee = after_team_fee * my_rate_after_team
+                    my_rate_label = "50% (미4월+)" if my_rate_after_team == 0.50 else "60%"
 
                     gap_to_hurdle = max(0.0, (hurdle_rate * 100.0) - ret_pct)
 
@@ -1598,6 +1597,7 @@ if st.session_state.get("is_admin", False):
                         "연차": year_stage,
                         "_year_num": year_num,
                         "보수유형": fee_type,
+                        "수수료율표기": my_rate_label,
                         "계약일": start_dt,
                         "정산예정": settle_md,
                         "_settle_month": settle_month,
@@ -1623,8 +1623,8 @@ if st.session_state.get("is_admin", False):
                     m1, m2, m3, m4 = st.columns(4)
                     m1.metric("운용중 랩 / 총 투자금 합계", f"{tot_accounts}계좌", f"{tot_inv_sum/100000000:,.2f}억원")
                     m2.metric("성과보수 발생 계좌", f"{active_fee_cnt} / {tot_accounts}계좌")
-                    m3.metric("예상 총 성과보수 합계", f"{tot_perf_fee:,.0f}원")
-                    m4.metric(f"내 예상 수령액 ({my_share_pct:.0f}%)", f"{tot_my_fee:,.0f}원")
+                    m3.metric("고객 예상 총 성과보수", f"{tot_perf_fee:,.0f}원")
+                    m4.metric("내 예상 수수료 합계", f"{tot_my_fee:,.0f}원", "운용팀 30% 제외 후 60%/50%")
                     st.markdown("---")
 
                     mode_label = f"가상 수익률 +{sim_target_pct}% 적용 기준" if sim_target_pct is not None else f"{latest_ref_str} 평가액 vs 총 투자금 기준"
@@ -1636,14 +1636,14 @@ if st.session_state.get("is_admin", False):
                         '<th style="padding:10px;">고객명</th>'
                         '<th style="padding:10px;">계좌명</th>'
                         '<th style="padding:10px;">계약일(연차)</th>'
-                        '<th style="padding:10px;">유형</th>'
+                        '<th style="padding:10px;">유형(적용율)</th>'
                         '<th style="padding:10px;">정산예정</th>'
                         '<th style="padding:10px; text-align:right;">총 투자금</th>'
                         '<th style="padding:10px; text-align:right;">기준 평가금액</th>'
                         '<th style="padding:10px; text-align:right;">총투자금 대비</th>'
                         '<th style="padding:10px; text-align:right;">기준초과수익</th>'
-                        '<th style="padding:10px; text-align:right;">예상 총 성과보수</th>'
-                        '<th style="padding:10px; text-align:right; background:#1E3A8A;">내 예상 수령액</th>'
+                        '<th style="padding:10px; text-align:right;">고객 성과보수</th>'
+                        '<th style="padding:10px; text-align:right; background:#1E3A8A;">내 예상 수수료</th>'
                         '</tr></thead><tbody>')
                     for _, fr in fee_df.iterrows():
                         has_fee = fr["총성과보수"] > 0
@@ -1659,12 +1659,14 @@ if st.session_state.get("is_admin", False):
                         fee_txt = f"<b>{fr['총성과보수']:,.0f}원</b>" if has_fee else f"<span style='color:#94A3B8;'>0원 (허들까지 +{fr['허들까지남은(%)']:.1f}%p)</span>"
                         my_txt = f"<b style='color:#15803D;'>{fr['내예상수령액']:,.0f}원</b>" if has_fee else "<span style='color:#94A3B8;'>0원</span>"
                         my_bg = "#DCFCE7" if has_fee else "#F8FAFC"
+                        rate_bg = "#FEF2F2" if "50%" in fr["수수료율표기"] else "#EFF6FF"
+                        rate_col = "#B91C1C" if "50%" in fr["수수료율표기"] else "#1D4ED8"
                         tbl_rows.append(
                             f'<tr style="background:{row_bg}; border-bottom:1px solid #E2E8F0;">'
                             f'<td style="padding:9px; text-align:center; font-weight:bold;">{fr["고객명"]}</td>'
                             f'<td style="padding:9px; text-align:center;">{fr["계좌명"]}</td>'
                             f'<td style="padding:9px; text-align:center; white-space:nowrap;">{fr["계약일"]} {yr_badge}</td>'
-                            f'<td style="padding:9px; text-align:center;"><span style="background:#EFF6FF; color:#1D4ED8; padding:2px 6px; border-radius:4px; font-size:12px; font-weight:bold;">{fr["보수유형"]}</span></td>'
+                            f'<td style="padding:9px; text-align:center; white-space:nowrap;"><span style="background:{rate_bg}; color:{rate_col}; padding:2px 6px; border-radius:4px; font-size:12px; font-weight:bold;">{fr["보수유형"]} · {fr["수수료율표기"]}</span></td>'
                             f'<td style="padding:9px; text-align:center;">{fr["정산예정"]}</td>'
                             f'<td style="padding:9px; text-align:right;">{fr["총투자금"]:,.0f}원</td>'
                             f'<td style="padding:9px; text-align:right;">{fr["기준평가액"]:,.0f}원</td>'
@@ -1695,17 +1697,17 @@ if st.session_state.get("is_admin", False):
                         계좌수=("고객명", "count"),
                         고객목록=("고객명", lambda x: ", ".join(x)),
                         총투자금=("총투자금", "sum"),
-                        예상총성과보수=("총성과보수", "sum"),
-                        내예상수령액=("내예상수령액", "sum")
+                        고객성과보수=("총성과보수", "sum"),
+                        내예상수수료=("내예상수령액", "sum")
                     )
                     if not monthly_df.empty:
                         monthly_df["정산월"] = monthly_df["_settle_month"].apply(lambda m: f"{int(m)}월")
-                        monthly_disp = monthly_df[["정산월", "계좌수", "고객목록", "총투자금", "예상총성과보수", "내예상수령액"]].copy()
-                        for col_m in ["총투자금", "예상총성과보수", "내예상수령액"]:
+                        monthly_disp = monthly_df[["정산월", "계좌수", "고객목록", "총투자금", "고객성과보수", "내예상수수료"]].copy()
+                        for col_m in ["총투자금", "고객성과보수", "내예상수수료"]:
                             monthly_disp[col_m] = monthly_disp[col_m].apply(lambda v: f"{v:,.0f}원")
                         st.dataframe(monthly_disp, use_container_width=True, hide_index=True)
 
-                    st.caption("※ 성과보수 계산 공식: (기준 평가액 - 총 투자금 - 총 투자금 × 기준수익률[8% 또는 10%]) × 성과보수율[20% 또는 30%]. 연차는 계약일(투자시작일)과 마지막 기재일 기준으로 자동 계산됩니다.")
+                    st.caption("※ 내 예상 수수료 계산 공식: 고객 성과보수 × 70%(랩운용팀 30% 제외) × 60% [단, 미국랩(유동원 홈런랩) 2026년 4월 1일 이후 가입 계좌는 50% 적용 · 국내랩은 가입일 무관 60% 적용].")
             else:
                 st.info("운용 중인 랩어카운트 계좌가 없습니다.")
         else:
