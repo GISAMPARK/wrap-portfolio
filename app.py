@@ -1660,9 +1660,104 @@ with tabs[4]:
         })
         st.dataframe(pd.DataFrame(hist_rows), use_container_width=True, hide_index=True)
 
+    with st.expander("⚙️ 펀드별 예상 연 분배율 조정 (테스트 계좌 실측 평균 자동 반영)", expanded=False):
+        rc1, rc2, rc3, rc4, rc5 = st.columns(5)
+        r_fid = rc1.number_input("피델리티 배당 인컴 (%)", min_value=0.0, max_value=25.0, value=_def_r_fid, step=0.1, format="%.2f", key="md_r_fid_v2")
+        r_daol = rc2.number_input("다올 폴른엔젤 (%)", min_value=0.0, max_value=25.0, value=_def_r_daol, step=0.1, format="%.2f", key="md_r_daol_v2")
+        r_ab = rc3.number_input("에이비 고수익 (%)", min_value=0.0, max_value=25.0, value=_def_r_ab, step=0.1, format="%.2f", key="md_r_ab_v2")
+        r_shinhan = rc4.number_input("신한 MAN 월배당 (%)", min_value=0.0, max_value=25.0, value=7.00, step=0.1, format="%.2f", key="md_r_shi_v2")
+        r_samsung = rc5.number_input("삼성 매월2회 배당 (%)", min_value=0.0, max_value=25.0, value=5.00, step=0.1, format="%.2f", key="md_r_sam_v2")
+        st.caption("※ 피델리티·다올·에이비는 실제 테스트 계좌 누적 평균 실수령액을 세전 연 분배율로 환산한 수치이며, 신한·삼성은 참고용 예상치입니다. 상담 시 원하시는 수치로 자유롭게 조정하실 수 있습니다.")
+
+    # 0-2. 펀드별 투자금액 직접 입력 월배당 계산기 (세전 / 세후 동시 표기 · 월 2회 1차/2차 분리 표기)
+    st.markdown("---")
+    st.markdown("#### 🧮 펀드별 투자금액 직접 입력 월배당 계산기")
+    st.caption("각 펀드에 투자할 금액(만원)을 입력하면 세전(세후) 예상 월배당금을 바로 계산해 드립니다. 투자하지 않는 펀드는 0으로 두세요.")
+
+    dc1, dc2, dc3, dc4, dc5 = st.columns(5)
+    amt_fid_m = dc1.number_input("① 피델리티 배당 인컴 (만원)", min_value=0, max_value=500000, value=1000, step=100, key="calc_amt_fid")
+    amt_sam_m = dc2.number_input("② 삼성 매월2회 배당 (만원)", min_value=0, max_value=500000, value=1000, step=100, key="calc_amt_sam")
+    amt_shi_m = dc3.number_input("③ 신한 MAN 월배당 (만원)", min_value=0, max_value=500000, value=1000, step=100, key="calc_amt_shi")
+    amt_daol_m = dc4.number_input("④ 다올 폴른엔젤 (만원)", min_value=0, max_value=500000, value=1000, step=100, key="calc_amt_daol")
+    amt_ab_m = dc5.number_input("⑤ 에이비 고수익 (만원)", min_value=0, max_value=500000, value=1000, step=100, key="calc_amt_ab")
+
+    direct_items = [
+        {"명": "피델리티 월지급식 글로벌 배당 인컴", "금액": amt_fid_m, "연율": r_fid, "지급": "매월 초~중순 (월 1회)", "횟수": 1},
+        {"명": "삼성 ETF를 담아 매월 두 번 배당", "금액": amt_sam_m, "연율": r_samsung, "지급": "매월 1일 · 15일 (월 2회)", "횟수": 2},
+        {"명": "신한 MAN 글로벌 하이일드 월배당", "금액": amt_shi_m, "연율": r_shinhan, "지급": "매월 중순~하순 (월 1회)", "횟수": 1},
+        {"명": "다올 월지급 미국 폴른엔젤 하이일드", "금액": amt_daol_m, "연율": r_daol, "지급": "매월 하순 · 20일 기준 (월 1회)", "횟수": 1},
+        {"명": "에이비(AB) 월지급 글로벌 고수익", "금액": amt_ab_m, "연율": r_ab, "지급": "매월 하순 · 20일 기준 (월 1회)", "횟수": 1},
+    ]
+
+    d_tot_man = sum(x["금액"] for x in direct_items)
+    d_rows = []
+    d_rows.append('<table style="width:100%; border-collapse:collapse; font-size:14px; font-family:\'Malgun Gothic\',sans-serif; margin-top:6px;">')
+    d_rows.append('<thead><tr style="background:#0F1E36; color:#FFFFFF; text-align:center;">'
+        '<th style="padding:10px; text-align:left;">펀드명</th>'
+        '<th style="padding:10px; text-align:right;">투자금액</th>'
+        '<th style="padding:10px; text-align:center;">예상 연 배당률</th>'
+        '<th style="padding:10px; text-align:center;">지급 시기</th>'
+        '<th style="padding:10px; text-align:right; background:#1E3A8A;">예상 월 배당금 · 세전 (세후)</th>'
+        '<th style="padding:10px; text-align:right;">연간 합계 · 세전 (세후)</th>'
+        '</tr></thead><tbody>')
+
+    d_tot_m_pre = 0.0
+    d_tot_m_aft = 0.0
+    for di in direct_items:
+        won = di["금액"] * 10000.0
+        m_pre = won * (di["연율"] / 100.0) / 12.0
+        m_aft = m_pre * 0.846
+        y_pre = m_pre * 12.0
+        y_aft = m_aft * 12.0
+        d_tot_m_pre += m_pre
+        d_tot_m_aft += m_aft
+
+        if di["금액"] == 0:
+            row_style = "background:#F8FAFC; color:#94A3B8; border-bottom:1px solid #E2E8F0;"
+            m_cell = "0원 (세후 0원)"
+            y_cell = "0원 (세후 0원)"
+        else:
+            row_style = "background:#FFFFFF; color:#0F1E36; border-bottom:1px solid #E2E8F0;"
+            if di["횟수"] == 2:
+                half_pre = m_pre / 2.0
+                half_aft = m_aft / 2.0
+                m_cell = (
+                    f"<b>{m_pre:,.0f}원</b> <span style='color:#15803D; font-weight:bold;'>(세후 {m_aft:,.0f}원)</span>"
+                    f"<br><span style='font-size:12px; color:#6D28D9;'>↳ 1차(1일): {half_pre:,.0f}원 (세후 {half_aft:,.0f}원)</span>"
+                    f"<br><span style='font-size:12px; color:#6D28D9;'>↳ 2차(15일): {half_pre:,.0f}원 (세후 {half_aft:,.0f}원)</span>"
+                )
+            else:
+                m_cell = f"<b>{m_pre:,.0f}원</b> <span style='color:#15803D; font-weight:bold;'>(세후 {m_aft:,.0f}원)</span>"
+            y_cell = f"{y_pre:,.0f}원 <span style='color:#475569;'>(세후 {y_aft:,.0f}원)</span>"
+
+        d_rows.append(
+            f'<tr style="{row_style}">'
+            f'<td style="padding:10px; font-weight:bold;">{di["명"]}</td>'
+            f'<td style="padding:10px; text-align:right;">{di["금액"]:,}만원</td>'
+            f'<td style="padding:10px; text-align:center;">연 {di["연율"]:.2f}%</td>'
+            f'<td style="padding:10px; text-align:center; font-size:13px;">{di["지급"]}</td>'
+            f'<td style="padding:10px; text-align:right; background:#F0FDF4; line-height:1.6;">{m_cell}</td>'
+            f'<td style="padding:10px; text-align:right;">{y_cell}</td>'
+            f'</tr>'
+        )
+
+    d_avg_rate = ((d_tot_m_pre * 12.0) / (d_tot_man * 10000.0) * 100.0) if d_tot_man > 0 else 0.0
+    d_rows.append(
+        f'<tr style="background:#F1F5F9; border-top:2px solid #0F1E36; font-weight:bold;">'
+        f'<td style="padding:11px;">총 합계</td>'
+        f'<td style="padding:11px; text-align:right;">{d_tot_man:,}만원</td>'
+        f'<td style="padding:11px; text-align:center;">평균 연 {d_avg_rate:.2f}%</td>'
+        f'<td style="padding:11px; text-align:center;">-</td>'
+        f'<td style="padding:11px; text-align:right; background:#DCFCE7; color:#0F1E36;">월 {d_tot_m_pre:,.0f}원 <span style="color:#15803D;">(세후 {d_tot_m_aft:,.0f}원)</span></td>'
+        f'<td style="padding:11px; text-align:right;">연 {d_tot_m_pre*12:,.0f}원 <span style="color:#475569;">(세후 {d_tot_m_aft*12:,.0f}원)</span></td>'
+        f'</tr></tbody></table><br>'
+    )
+    st.markdown("".join(d_rows), unsafe_allow_html=True)
+    st.markdown("---")
+
     # 1. 추천 조합 & 투자 조건 설정 (5종 전체 지원)
     preset_choice = st.radio(
-        "📌 조합 유형 선택",
+        "📌 추천 조합 빠른 비교",
         [
             "안정·성장형 (피델리티 60 · 다올 25 · 에이비 15)",
             "월배당 균형형 (피델리티 40 · 다올 30 · 에이비 30)",
@@ -1695,15 +1790,6 @@ with tabs[4]:
     tax_mode = c_inp3.radio("🧾 세금 기준", ["세후 (15.4% 차감)", "세전"], horizontal=True, key="md_tax_mode")
     tax_mult = 0.846 if tax_mode.startswith("세후") else 1.0
     tax_label = "세후" if tax_mode.startswith("세후") else "세전"
-
-    with st.expander("⚙️ 펀드별 예상 연 분배율 조정 (테스트 계좌 실측 평균 자동 반영)", expanded=False):
-        rc1, rc2, rc3, rc4, rc5 = st.columns(5)
-        r_fid = rc1.number_input("피델리티 배당 인컴 (%)", min_value=0.0, max_value=25.0, value=_def_r_fid, step=0.1, format="%.2f", key="md_r_fid_v2")
-        r_daol = rc2.number_input("다올 폴른엔젤 (%)", min_value=0.0, max_value=25.0, value=_def_r_daol, step=0.1, format="%.2f", key="md_r_daol_v2")
-        r_ab = rc3.number_input("에이비 고수익 (%)", min_value=0.0, max_value=25.0, value=_def_r_ab, step=0.1, format="%.2f", key="md_r_ab_v2")
-        r_shinhan = rc4.number_input("신한 MAN 월배당 (%)", min_value=0.0, max_value=25.0, value=7.00, step=0.1, format="%.2f", key="md_r_shi_v2")
-        r_samsung = rc5.number_input("삼성 매월2회 배당 (%)", min_value=0.0, max_value=25.0, value=5.00, step=0.1, format="%.2f", key="md_r_sam_v2")
-        st.caption("※ 피델리티·다올·에이비는 실제 테스트 계좌 누적 평균 실수령액을 세전 연 분배율로 환산한 수치이며, 신한·삼성은 참고용 예상치입니다. 상담 시 원하시는 수치로 자유롭게 조정하실 수 있습니다.")
 
     lump_won = lump_man * 10000
     w_sum = w_fid + w_daol + w_ab + w_shinhan + w_samsung
