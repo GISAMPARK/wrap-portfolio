@@ -1,3 +1,4 @@
+import os
 import streamlit as st
 import pandas as pd
 import plotly.express as px
@@ -832,7 +833,7 @@ with st.sidebar:
                 st.session_state["is_admin"] = False
                 st.rerun()
 
-tab_titles = ["👑 VIP 자산관리 고객", "🩺 보험자산관리 고객", "🏆 랩어카운트 평균수익률", "🏢 본사 대표계좌 운용성과", "💵 월배당 펀드 설계"]
+tab_titles = ["👑 VIP 자산관리 고객", "🩺 보험자산관리 고객", "🏆 랩어카운트 평균수익률", "🏢 본사 대표계좌 운용성과", "💵 월배당 펀드 설계", "📚 펀드 라인업"]
 if st.session_state["is_admin"]:
     tab_titles.append("🔒 성과보수 예상 (관리자)")
 tabs = st.tabs(tab_titles)
@@ -1825,10 +1826,120 @@ with tabs[4]:
             st.caption("※ 실제 판매보수 배분율은 펀드별·증권사 계약 조건에 따라 다르므로 위 숫자를 직접 조정해 참고하세요.")
 
 # ==========================================
-# 6️⃣ 관리자 전용 탭: 랩어카운트 성과보수 예상금액
+# 6️⃣ 여섯 번째 탭: 유안타증권 온라인 펀드 라인업 (파생형 제외)
+# ==========================================
+@st.cache_data(ttl=3600)
+def load_fund_lineup():
+    csv_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fund_lineup.csv")
+    if not os.path.exists(csv_path):
+        return pd.DataFrame()
+    df_fl = pd.read_csv(csv_path, encoding="utf-8-sig")
+    num_cols = ["설정액(억원)", "기준가", "총보수(%)", "선취수수료(%)", "1개월(%)", "3개월(%)", "6개월(%)", "1년(%)", "3년(%)"]
+    for c in num_cols:
+        if c in df_fl.columns:
+            df_fl[c] = pd.to_numeric(df_fl[c].astype(str).str.replace(",", "", regex=False), errors="coerce")
+    for c in ["펀드명", "운용사", "대분류", "투자유형", "위험등급", "클래스구분", "계좌구분", "월지급여부", "설정일"]:
+        if c in df_fl.columns:
+            df_fl[c] = df_fl[c].fillna("").astype(str).str.strip()
+    return df_fl
+
+with tabs[5]:
+    st.header("📚 유안타증권 온라인 펀드 라인업")
+    st.caption("유안타증권에서 온라인·모바일로 바로 가입할 수 있는 전체 펀드 목록입니다. (파생형 펀드 전체 제외)")
+
+    df_fl = load_fund_lineup()
+    if df_fl.empty:
+        st.info("펀드 라인업 파일(fund_lineup.csv)을 불러올 수 없습니다.")
+    else:
+        # 필터 영역
+        fl_c1, fl_c2, fl_c3, fl_c4 = st.columns([2.0, 1.0, 1.0, 1.1])
+        fl_query = fl_c1.text_input("🔍 펀드명 · 운용사 검색", placeholder="예: 배당, 미국, 인도, 반도체, 채권, 월지급, 피델리티", key="fl_query")
+        cat_opts = ["전체"] + [c for c in ["국내주식", "해외주식", "국내채권", "해외채권", "혼합형", "기타"] if c in df_fl["대분류"].unique()]
+        fl_cat = fl_c2.selectbox("📂 투자유형", cat_opts, key="fl_cat")
+        fl_acct = fl_c3.selectbox("🏦 계좌구분", ["전체", "일반펀드", "연금펀드"], key="fl_acct")
+        risk_order = ["매우높은위험", "높은위험", "다소높은위험", "보통위험", "낮은위험", "매우낮은위험"]
+        risk_opts = ["전체"] + [r for r in risk_order if r in df_fl["위험등급"].unique()]
+        fl_risk = fl_c4.selectbox("⚠️ 위험등급", risk_opts, key="fl_risk")
+
+        fl_c5, fl_c6, fl_c7 = st.columns([1.3, 1.1, 1.3])
+        fl_sort = fl_c5.selectbox(
+            "📊 정렬 기준",
+            ["1년 수익률 높은순", "3년 수익률 높은순", "6개월 수익률 높은순", "3개월 수익률 높은순", "1개월 수익률 높은순", "설정액 큰순", "총보수 낮은순"],
+            key="fl_sort"
+        )
+        only_monthly = fl_c6.checkbox("💵 월지급식 펀드만 보기", value=False, key="fl_only_monthly")
+        only_no_front = fl_c7.checkbox("📉 선취수수료 없는 펀드만 보기 (0%)", value=False, key="fl_only_no_front")
+
+        # 필터링 적용
+        filt_fl = df_fl.copy()
+        if fl_query.strip():
+            q_toks = [t.strip() for t in fl_query.strip().split() if t.strip()]
+            for tok in q_toks:
+                filt_fl = filt_fl[
+                    filt_fl["펀드명"].str.contains(tok, case=False, na=False, regex=False) |
+                    filt_fl["운용사"].str.contains(tok, case=False, na=False, regex=False) |
+                    filt_fl["투자유형"].str.contains(tok, case=False, na=False, regex=False)
+                ]
+        if fl_cat != "전체":
+            filt_fl = filt_fl[filt_fl["대분류"] == fl_cat]
+        if fl_acct != "전체":
+            filt_fl = filt_fl[filt_fl["계좌구분"] == fl_acct]
+        if fl_risk != "전체":
+            filt_fl = filt_fl[filt_fl["위험등급"] == fl_risk]
+        if only_monthly:
+            filt_fl = filt_fl[filt_fl["월지급여부"] == "월지급"]
+        if only_no_front:
+            filt_fl = filt_fl[filt_fl["선취수수료(%)"].fillna(0) == 0]
+
+        sort_map = {
+            "1년 수익률 높은순": ("1년(%)", False),
+            "3년 수익률 높은순": ("3년(%)", False),
+            "6개월 수익률 높은순": ("6개월(%)", False),
+            "3개월 수익률 높은순": ("3개월(%)", False),
+            "1개월 수익률 높은순": ("1개월(%)", False),
+            "설정액 큰순": ("설정액(억원)", False),
+            "총보수 낮은순": ("총보수(%)", True),
+        }
+        s_col, s_asc = sort_map[fl_sort]
+        filt_fl = filt_fl.sort_values(by=s_col, ascending=s_asc, na_position="last")
+
+        # 요약 카드
+        fm1, fm2, fm3, fm4 = st.columns(4)
+        fm1.metric("전체 온라인 펀드 (파생형 제외)", f"{len(df_fl):,}개")
+        fm2.metric("일반 펀드계좌용", f"{int((df_fl['계좌구분'] == '일반펀드').sum()):,}개")
+        fm3.metric("연금·퇴직연금용", f"{int((df_fl['계좌구분'] == '연금펀드').sum()):,}개")
+        fm4.metric("현재 검색 결과", f"{len(filt_fl):,}개")
+        st.markdown("---")
+
+        if filt_fl.empty:
+            st.warning("조건에 맞는 펀드가 없습니다. 검색어나 필터를 조정해 보세요.")
+        else:
+            disp_cols = ["펀드명", "운용사", "대분류", "계좌구분", "위험등급", "클래스구분", "설정액(억원)", "총보수(%)", "선취수수료(%)", "1개월(%)", "3개월(%)", "6개월(%)", "1년(%)", "3년(%)", "설정일"]
+            disp_cols = [c for c in disp_cols if c in filt_fl.columns]
+            st.dataframe(
+                filt_fl[disp_cols],
+                use_container_width=True,
+                hide_index=True,
+                height=620,
+                column_config={
+                    "펀드명": st.column_config.TextColumn("펀드명", width="large"),
+                    "설정액(억원)": st.column_config.NumberColumn("설정액(억)", format="%,.0f"),
+                    "총보수(%)": st.column_config.NumberColumn("총보수(%)", format="%.3f%%"),
+                    "선취수수료(%)": st.column_config.NumberColumn("선취(%)", format="%.2f%%"),
+                    "1개월(%)": st.column_config.NumberColumn("1개월", format="%+.2f%%"),
+                    "3개월(%)": st.column_config.NumberColumn("3개월", format="%+.2f%%"),
+                    "6개월(%)": st.column_config.NumberColumn("6개월", format="%+.2f%%"),
+                    "1년(%)": st.column_config.NumberColumn("1년", format="%+.2f%%"),
+                    "3년(%)": st.column_config.NumberColumn("3년", format="%+.2f%%"),
+                }
+            )
+            st.caption("※ 표 상단의 항목 이름을 누르시면 원하시는 기준으로 즉시 다시 정렬할 수 있습니다. (유안타증권 온라인·모바일 가입 가능 펀드 기준 · 파생형 제외)")
+
+# ==========================================
+# 7️⃣ 관리자 전용 탭: 랩어카운트 성과보수 예상금액
 # ==========================================
 if st.session_state.get("is_admin", False):
-    with tabs[5]:
+    with tabs[6]:
         st.header("🔒 랩어카운트 성과보수 예상금액 (관리자 전용)")
         st.caption("※ 왼쪽 설정 메뉴에서 [관리자 모드 잠그기]를 누르면 이 탭은 화면에서 완전히 사라집니다.")
 
