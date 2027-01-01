@@ -1845,7 +1845,7 @@ def load_fund_lineup():
 
 with tabs[5]:
     st.header("📚 유안타증권 온라인 펀드 라인업")
-    st.caption("유안타증권에서 온라인·모바일로 바로 가입할 수 있는 전체 펀드 목록입니다. (파생형 펀드 전체 제외)")
+    st.caption("유안타증권에서 온라인·모바일로 바로 가입할 수 있는 전체 펀드 목록입니다.")
 
     df_fl = load_fund_lineup()
     if df_fl.empty:
@@ -1853,7 +1853,7 @@ with tabs[5]:
     else:
         # 필터 영역
         fl_c1, fl_c2, fl_c3, fl_c4 = st.columns([2.0, 1.0, 1.0, 1.1])
-        fl_query = fl_c1.text_input("🔍 펀드명 · 운용사 검색", placeholder="예: 배당, 미국, 인도, 반도체, 채권, 월지급, 피델리티", key="fl_query")
+        fl_query = fl_c1.text_input("🔍 펀드명 · 운용사 검색", placeholder="예: 배당, 미국, 인도, 반도체, 채권, 월배당, 피델리티", key="fl_query")
         cat_opts = ["전체"] + [c for c in ["국내주식", "해외주식", "국내채권", "해외채권", "혼합형", "기타"] if c in df_fl["대분류"].unique()]
         fl_cat = fl_c2.selectbox("📂 투자유형", cat_opts, key="fl_cat")
         fl_acct = fl_c3.selectbox("🏦 계좌구분", ["전체", "일반펀드", "연금펀드"], key="fl_acct")
@@ -1861,14 +1861,15 @@ with tabs[5]:
         risk_opts = ["전체"] + [r for r in risk_order if r in df_fl["위험등급"].unique()]
         fl_risk = fl_c4.selectbox("⚠️ 위험등급", risk_opts, key="fl_risk")
 
-        fl_c5, fl_c6, fl_c7 = st.columns([1.3, 1.1, 1.3])
+        fl_c5, fl_c6, fl_c7, fl_c8 = st.columns([1.2, 1.05, 1.15, 1.15])
         fl_sort = fl_c5.selectbox(
             "📊 정렬 기준",
             ["1년 수익률 높은순", "3년 수익률 높은순", "6개월 수익률 높은순", "3개월 수익률 높은순", "1개월 수익률 높은순", "설정액 큰순", "총보수 낮은순"],
             key="fl_sort"
         )
-        only_monthly = fl_c6.checkbox("💵 월지급식 펀드만 보기", value=False, key="fl_only_monthly")
-        only_no_front = fl_c7.checkbox("📉 선취수수료 없는 펀드만 보기 (0%)", value=False, key="fl_only_no_front")
+        only_monthly = fl_c6.checkbox("💵 월배당·월지급만 보기", value=False, key="fl_only_monthly")
+        only_div_income = fl_c7.checkbox("💰 배당·인컴·커버드콜만 보기", value=False, key="fl_only_div_income")
+        only_no_front = fl_c8.checkbox("📉 선취수수료 없음 (0%)", value=False, key="fl_only_no_front")
 
         # 필터링 적용
         filt_fl = df_fl.copy()
@@ -1887,7 +1888,12 @@ with tabs[5]:
         if fl_risk != "전체":
             filt_fl = filt_fl[filt_fl["위험등급"] == fl_risk]
         if only_monthly:
-            filt_fl = filt_fl[filt_fl["월지급여부"] == "월지급"]
+            filt_fl = filt_fl[
+                (filt_fl["월지급여부"].isin(["월배당", "월지급"])) |
+                (filt_fl["펀드명"].str.contains("월지급|월배당|월분배|매월", case=False, na=False))
+            ]
+        if only_div_income:
+            filt_fl = filt_fl[filt_fl["펀드명"].str.contains("배당|인컴|커버드콜|월지급|월분배|매월", case=False, na=False)]
         if only_no_front:
             filt_fl = filt_fl[filt_fl["선취수수료(%)"].fillna(0) == 0]
 
@@ -1905,7 +1911,7 @@ with tabs[5]:
 
         # 요약 카드
         fm1, fm2, fm3, fm4 = st.columns(4)
-        fm1.metric("전체 온라인 펀드 (파생형 제외)", f"{len(df_fl):,}개")
+        fm1.metric("전체 온라인 펀드", f"{len(df_fl):,}개")
         fm2.metric("일반 펀드계좌용", f"{int((df_fl['계좌구분'] == '일반펀드').sum()):,}개")
         fm3.metric("연금·퇴직연금용", f"{int((df_fl['계좌구분'] == '연금펀드').sum()):,}개")
         fm4.metric("현재 검색 결과", f"{len(filt_fl):,}개")
@@ -1933,7 +1939,7 @@ with tabs[5]:
                     "3년(%)": st.column_config.NumberColumn("3년", format="%+.2f%%"),
                 }
             )
-            st.caption("※ 표 상단의 항목 이름을 누르시면 원하시는 기준으로 즉시 다시 정렬할 수 있습니다. (유안타증권 온라인·모바일 가입 가능 펀드 기준 · 파생형 제외)")
+            st.caption("※ 표 상단의 항목 이름을 누르시면 원하시는 기준으로 즉시 다시 정렬할 수 있습니다. (유안타증권 온라인·모바일 가입 가능 펀드 기준)")
 
 # ==========================================
 # 7️⃣ 관리자 전용 탭: 랩어카운트 성과보수 예상금액
