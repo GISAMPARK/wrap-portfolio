@@ -22,7 +22,7 @@
       overflow: hidden;
       font-family: -apple-system, BlinkMacSystemFont, "Malgun Gothic", sans-serif;
     }
-    #splash {
+    #splash, #ios-launcher {
       position: fixed;
       inset: 0;
       display: flex;
@@ -32,27 +32,56 @@
       background: linear-gradient(135deg, #0F1E36 0%, #1B365D 100%);
       color: #FFFFFF;
       z-index: 10;
+      padding: 28px;
+      text-align: center;
       transition: opacity 0.35s ease;
     }
-    #splash.hidden {
+    #splash.hidden, #ios-launcher.hidden {
       opacity: 0;
       pointer-events: none;
+      display: none;
     }
-    #splash img {
-      width: 96px;
-      height: 96px;
-      border-radius: 22px;
-      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
-      margin-bottom: 18px;
+    .app-logo {
+      width: 108px;
+      height: 108px;
+      border-radius: 24px;
+      box-shadow: 0 14px 32px rgba(0, 0, 0, 0.38);
+      margin-bottom: 20px;
     }
-    #splash h1 {
-      font-size: 22px;
+    .app-title {
+      font-size: 26px;
       font-weight: 700;
       letter-spacing: -0.02em;
       margin-bottom: 8px;
     }
-    #splash p {
-      font-size: 13px;
+    .app-sub {
+      font-size: 14px;
+      color: #D8BE84;
+      margin-bottom: 26px;
+    }
+    .open-btn {
+      display: inline-block;
+      background: linear-gradient(135deg, #D8BE84 0%, #C8A96A 100%);
+      color: #0F1E36;
+      font-size: 17px;
+      font-weight: 700;
+      padding: 15px 34px;
+      border-radius: 12px;
+      text-decoration: none;
+      box-shadow: 0 8px 20px rgba(200, 169, 106, 0.35);
+      margin-bottom: 26px;
+    }
+    .ios-tip {
+      max-width: 420px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(216, 190, 132, 0.35);
+      border-radius: 12px;
+      padding: 16px 18px;
+      font-size: 14px;
+      line-height: 1.65;
+      color: rgba(255, 255, 255, 0.92);
+    }
+    .ios-tip b {
       color: #D8BE84;
     }
     #app-frame {
@@ -66,28 +95,67 @@
 </head>
 <body>
   <div id="splash">
-    <img src="logo.png" alt="박프로의 자산관리 로고" />
-    <h1>박프로의 자산관리</h1>
-    <p>안전한 자산관리 화면을 불러오는 중입니다...</p>
+    <img class="app-logo" src="logo.png" alt="박프로의 자산관리 로고" />
+    <div class="app-title">박프로의 자산관리</div>
+    <div class="app-sub">안전한 자산관리 화면을 불러오는 중입니다...</div>
   </div>
+
+  <div id="ios-launcher" class="hidden">
+    <img class="app-logo" src="logo.png" alt="박프로의 자산관리 로고" />
+    <div class="app-title">박프로의 자산관리</div>
+    <div class="app-sub">맞춤형 프라이빗 자산관리 · 월배당 설계 · 보장분석</div>
+    <a class="open-btn" href="https://wrap-portfolio-mgj4qprghavsszkkkofqks.streamlit.app/">대시보드 바로 열기</a>
+    <div class="ios-tip">
+      <b>📱 아이패드 · 아이폰 앱 설치 방법</b><br />
+      지금 이 화면에서 <b>공유 버튼(네모+위쪽 화살표)</b>을 누른 뒤<br />
+      <b>「홈 화면에 추가」</b>를 누르시면 전용 로고로 설치됩니다.<br />
+      설치된 앱을 누르면 앞으로는 바로 대시보드가 열립니다!
+    </div>
+  </div>
+
   <iframe
     id="app-frame"
-    src="https://wrap-portfolio-mgj4qprghavsszkkkofqks.streamlit.app/?embed=true&embed_options=light_theme"
+    src=""
     allow="clipboard-read; clipboard-write"
     title="박프로의 자산관리"
   ></iframe>
+
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', function() {
         navigator.serviceWorker.register('./sw.js').catch(function() {});
       });
     }
-    var frame = document.getElementById('app-frame');
+
+    var TARGET_URL = 'https://wrap-portfolio-mgj4qprghavsszkkkofqks.streamlit.app/';
+    var EMBED_URL = 'https://wrap-portfolio-mgj4qprghavsszkkkofqks.streamlit.app/?embed=true&embed_options=light_theme';
+
+    var ua = navigator.userAgent || '';
+    var isAppleTouch = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    var isStandalone = (window.navigator.standalone === true) || window.matchMedia('(display-mode: standalone)').matches;
+
     var splash = document.getElementById('splash');
-    frame.addEventListener('load', function() {
-      setTimeout(function() { splash.classList.add('hidden'); }, 400);
-    });
-    setTimeout(function() { splash.classList.add('hidden'); }, 5000);
+    var iosLauncher = document.getElementById('ios-launcher');
+    var frame = document.getElementById('app-frame');
+
+    if (isAppleTouch) {
+      if (isStandalone) {
+        // 아이패드·아이폰 홈 화면 앱으로 열었을 때: 사파리 프레임 제한 없이 즉시 대시보드로 직접 이동
+        window.location.replace(TARGET_URL);
+      } else {
+        // 아이패드·아이폰 사파리 브라우저로 처음 열었을 때: 홈 화면에 추가할 수 있는 전용 런처 표시
+        splash.classList.add('hidden');
+        iosLauncher.classList.remove('hidden');
+        frame.style.display = 'none';
+      }
+    } else {
+      // 갤럭시(안드로이드) · PC: 기존처럼 주소창 없는 전체화면 앱으로 바로 실행
+      frame.src = EMBED_URL;
+      frame.addEventListener('load', function() {
+        setTimeout(function() { splash.classList.add('hidden'); }, 400);
+      });
+      setTimeout(function() { splash.classList.add('hidden'); }, 5000);
+    }
   </script>
 </body>
 </html>
