@@ -1753,6 +1753,116 @@ with tabs[4]:
         f'</tr></tbody></table><br>'
     )
     st.markdown("".join(d_rows), unsafe_allow_html=True)
+
+    # 🔒 관리자 모드 활성화 시에만 표시: 월배당 펀드 예상 투권인 수수료 (선취·후취 60% + 유지보수 60%)
+    if st.session_state.get("is_admin", False):
+        st.markdown(
+            '<div style="background:#FFF7ED; border:1px solid #FDBA74; border-left:5px solid #EA580C; border-radius:10px; padding:12px 16px; margin-bottom:10px; font-family:\'Malgun Gothic\',sans-serif;">'
+            '<b style="color:#9A3412; font-size:15px;">🔒 [관리자 전용] 월배당 펀드 예상 투권인 수수료 (선취·후취 60% + 유지보수 60%)</b><br>'
+            '<span style="font-size:12.5px; color:#7C2D12;">위 계산기에 입력한 펀드별 투자금액을 기준으로 자동 계산됩니다. 왼쪽 설정에서 관리자 모드를 잠그면 고객 화면에서 완전히 숨겨집니다.</span>'
+            '</div>',
+            unsafe_allow_html=True
+        )
+        cls_c1, cls_c2, cls_c3 = st.columns(3)
+        cls_sam = cls_c1.radio("삼성 매월2회 클래스", ["선취형(Ae · 선취0.25%)", "미징구형(Ce · 선취0%)"], horizontal=True, key="adm_cls_sam")
+        cls_shi = cls_c2.radio("신한 MAN 클래스", ["선취형(A-e · 선취0.40%)", "미징구형(C-e · 선취0%)"], horizontal=True, key="adm_cls_shi")
+        cls_daol = cls_c3.radio("다올 폴른엔젤 클래스", ["선취형(Ae · 선취0.40%)", "미징구형(Ce · 선취0%)"], horizontal=True, key="adm_cls_daol")
+
+        _def_front_sam = 0.25 if cls_sam.startswith("선취형") else 0.00
+        _def_trail_sam = 0.20 if cls_sam.startswith("선취형") else 0.28
+        _def_front_shi = 0.40 if cls_shi.startswith("선취형") else 0.00
+        _def_trail_shi = 0.30 if cls_shi.startswith("선취형") else 0.50
+        _def_front_daol = 0.40 if cls_daol.startswith("선취형") else 0.00
+        _def_trail_daol = 0.325 if cls_daol.startswith("선취형") else 0.500
+
+        with st.expander("⚙️ [관리자] 펀드별 선취·후취 수수료율 및 연 판매보수(유지보수)율 미세 조정", expanded=False):
+            fa1, fa2, fa3, fa4, fa5 = st.columns(5)
+            f_fr_fid = fa1.number_input("피델리티 선취(%)", 0.0, 5.0, 0.50, 0.05, format="%.2f", key="adm_fr_fid")
+            f_tr_fid = fa1.number_input("피델리티 연판매보수(%)", 0.0, 3.0, 0.35, 0.05, format="%.3f", key="adm_tr_fid")
+
+            f_fr_sam = fa2.number_input("삼성 선취(%)", 0.0, 5.0, _def_front_sam, 0.05, format="%.2f", key=f"adm_fr_sam_{cls_sam[:3]}")
+            f_tr_sam = fa2.number_input("삼성 연판매보수(%)", 0.0, 3.0, _def_trail_sam, 0.05, format="%.3f", key=f"adm_tr_sam_{cls_sam[:3]}")
+
+            f_fr_shi = fa3.number_input("신한 선취(%)", 0.0, 5.0, _def_front_shi, 0.05, format="%.2f", key=f"adm_fr_shi_{cls_shi[:3]}")
+            f_tr_shi = fa3.number_input("신한 연판매보수(%)", 0.0, 3.0, _def_trail_shi, 0.05, format="%.3f", key=f"adm_tr_shi_{cls_shi[:3]}")
+
+            f_fr_daol = fa4.number_input("다올 선취(%)", 0.0, 5.0, _def_front_daol, 0.05, format="%.2f", key=f"adm_fr_daol_{cls_daol[:3]}")
+            f_tr_daol = fa4.number_input("다올 연판매보수(%)", 0.0, 3.0, _def_trail_daol, 0.05, format="%.3f", key=f"adm_tr_daol_{cls_daol[:3]}")
+
+            f_fr_ab = fa5.number_input("에이비 선취(%)", 0.0, 5.0, 0.50, 0.05, format="%.2f", key="adm_fr_ab")
+            f_tr_ab = fa5.number_input("에이비 연판매보수(%)", 0.0, 3.0, 0.35, 0.05, format="%.3f", key="adm_tr_ab")
+
+        fa_items = [
+            {"명": "피델리티 글로벌 배당 인컴 (A-e)", "금액": amt_fid_m, "선취": f_fr_fid, "유지": f_tr_fid},
+            {"명": f"삼성 매월 두 번 배당 ({'Ae' if cls_sam.startswith('선취형') else 'Ce'})", "금액": amt_sam_m, "선취": f_fr_sam, "유지": f_tr_sam},
+            {"명": f"신한 MAN 하이일드 월배당 ({'A-e' if cls_shi.startswith('선취형') else 'C-e'})", "금액": amt_shi_m, "선취": f_fr_shi, "유지": f_tr_shi},
+            {"명": f"다올 미국 폴른엔젤 ({'Ae' if cls_daol.startswith('선취형') else 'Ce'})", "금액": amt_daol_m, "선취": f_fr_daol, "유지": f_tr_daol},
+            {"명": "에이비 글로벌 고수익 (Ae)", "금액": amt_ab_m, "선취": f_fr_ab, "유지": f_tr_ab},
+        ]
+
+        tot_fa_front = 0.0
+        tot_fa_trail_y = 0.0
+        fa_rows = []
+        fa_rows.append('<table style="width:100%; border-collapse:collapse; font-size:13.5px; font-family:\'Malgun Gothic\',sans-serif;">')
+        fa_rows.append('<thead><tr style="background:#7C2D12; color:#FFFFFF; text-align:center;">'
+            '<th style="padding:9px; text-align:left;">펀드명 (선택 클래스)</th>'
+            '<th style="padding:9px; text-align:right;">투자금액</th>'
+            '<th style="padding:9px;">선취·후취율</th>'
+            '<th style="padding:9px; text-align:right; background:#9A3412;">내 선취 수수료 (60%)</th>'
+            '<th style="padding:9px;">연 판매보수율</th>'
+            '<th style="padding:9px; text-align:right; background:#9A3412;">내 연 유지보수 (60%)</th>'
+            '<th style="padding:9px; text-align:right;">월 환산 유지보수</th>'
+            '<th style="padding:9px; text-align:right; background:#14532D;">1년차 총 예상</th>'
+            '<th style="padding:9px; text-align:right;">3년 누적 예상</th>'
+            '</tr></thead><tbody>')
+
+        for item in fa_items:
+            won = item["금액"] * 10000.0
+            my_front = won * (item["선취"] / 100.0) * 0.60
+            my_trail_y = won * (item["유지"] / 100.0) * 0.60
+            my_trail_m = my_trail_y / 12.0
+            tot_1y = my_front + my_trail_y
+            tot_3y = my_front + (my_trail_y * 3.0)
+            tot_fa_front += my_front
+            tot_fa_trail_y += my_trail_y
+            r_bg = "#F8FAFC" if item["금액"] == 0 else "#FFFFFF"
+            r_col = "#94A3B8" if item["금액"] == 0 else "#0F1E36"
+            fa_rows.append(
+                f'<tr style="background:{r_bg}; color:{r_col}; border-bottom:1px solid #E2E8F0;">'
+                f'<td style="padding:9px; font-weight:bold;">{item["명"]}</td>'
+                f'<td style="padding:9px; text-align:right;">{item["금액"]:,}만원</td>'
+                f'<td style="padding:9px; text-align:center;">{item["선취"]:.2f}%</td>'
+                f'<td style="padding:9px; text-align:right; font-weight:bold; color:#C2410C; background:#FFF7ED;">{my_front:,.0f}원</td>'
+                f'<td style="padding:9px; text-align:center;">{item["유지"]:.3f}%</td>'
+                f'<td style="padding:9px; text-align:right; font-weight:bold; color:#C2410C; background:#FFF7ED;">{my_trail_y:,.0f}원</td>'
+                f'<td style="padding:9px; text-align:right;">월 {my_trail_m:,.0f}원</td>'
+                f'<td style="padding:9px; text-align:right; font-weight:bold; color:#15803D; background:#F0FDF4;">{tot_1y:,.0f}원</td>'
+                f'<td style="padding:9px; text-align:right; font-weight:bold;">{tot_3y:,.0f}원</td>'
+                f'</tr>'
+            )
+
+        fa_rows.append(
+            f'<tr style="background:#FFEDD5; border-top:2px solid #9A3412; font-weight:bold; color:#0F1E36;">'
+            f'<td style="padding:10px;">합계 (투권인 60% 적용)</td>'
+            f'<td style="padding:10px; text-align:right;">{d_tot_man:,}만원</td>'
+            f'<td style="padding:10px; text-align:center;">-</td>'
+            f'<td style="padding:10px; text-align:right; color:#9A3412;">{tot_fa_front:,.0f}원</td>'
+            f'<td style="padding:10px; text-align:center;">-</td>'
+            f'<td style="padding:10px; text-align:right; color:#9A3412;">연 {tot_fa_trail_y:,.0f}원</td>'
+            f'<td style="padding:10px; text-align:right;">월 {tot_fa_trail_y/12:,.0f}원</td>'
+            f'<td style="padding:10px; text-align:right; color:#15803D; background:#DCFCE7;">{tot_fa_front + tot_fa_trail_y:,.0f}원</td>'
+            f'<td style="padding:10px; text-align:right;">{tot_fa_front + tot_fa_trail_y*3:,.0f}원</td>'
+            f'</tr></tbody></table><br>'
+        )
+
+        am1, am2, am3, am4 = st.columns(4)
+        am1.metric("입력 투자 유치금 합계", f"{d_tot_man:,}만원")
+        am2.metric("가입 시 내 선취 수수료 (60%)", f"{tot_fa_front:,.0f}원", "가입 시 1회")
+        am3.metric("매년 내 유지보수 (60%)", f"{tot_fa_trail_y:,.0f}원", f"월 약 {tot_fa_trail_y/12:,.0f}원")
+        am4.metric("1년차 총 예상 수수료", f"{tot_fa_front + tot_fa_trail_y:,.0f}원", f"3년 누적 {tot_fa_front + tot_fa_trail_y*3:,.0f}원")
+        st.markdown("".join(fa_rows), unsafe_allow_html=True)
+        st.caption("※ 투권인 수수료 공식: 선취(또는 후취) 수수료 × 60% + 연 판매보수(유지보수) × 60%. 각 펀드의 연 판매보수는 총보수 중 판매사 몫 기준 참고치이며, 위 조정 메뉴에서 실제 전산 보수율로 바로 수정할 수 있습니다.")
+
     st.markdown("---")
 
     # 1. 추천 조합 & 투자 조건 설정 (5종 전체 지원)
@@ -2027,22 +2137,6 @@ with tabs[4]:
 
     st.markdown("<br>", unsafe_allow_html=True)
     st.caption("※ 본 시뮬레이션은 입력된 예상 분배율 기준의 참고용 계산이며, 실제 월 분배금은 시장 상황과 운용 성과에 따라 매월 달라질 수 있습니다. 또한 고수익 채권형 월지급식 펀드는 분배금 지급 과정에서 기준가(원금 평가액)가 변동될 수 있으므로 주식형 배당 펀드와 적절히 분산 투자하는 것을 권장합니다.")
-
-    # 6. 관리자 모드 활성화 시에만 보이는 유지보수 참고 계산
-    if st.session_state.get("is_admin", False):
-        with st.expander("🔒 [관리자 참고] 월지급식 펀드 유치 잔고별 예상 연간 유지보수", expanded=False):
-            trail_rate = st.number_input("예상 연간 수령 유지보수율 (%)", min_value=0.05, max_value=2.0, value=0.35, step=0.05, format="%.2f", key="md_admin_trail")
-            admin_tiers = [1, 3, 5, 10, 20, 30]
-            a_recs = []
-            for eok in admin_tiers:
-                ann_fee = eok * 100000000 * (trail_rate / 100.0)
-                a_recs.append({
-                    "누적 유치 잔고": f"{eok}억원",
-                    "예상 연간 유지보수": f"{ann_fee:,.0f}원",
-                    "월 환산 유지보수": f"{ann_fee/12.0:,.0f}원"
-                })
-            st.dataframe(pd.DataFrame(a_recs), use_container_width=True, hide_index=True)
-            st.caption("※ 실제 판매보수 배분율은 펀드별·증권사 계약 조건에 따라 다르므로 위 숫자를 직접 조정해 참고하세요.")
 
 # ==========================================
 # 6️⃣ 여섯 번째 탭: 유안타증권 온라인 펀드 라인업
