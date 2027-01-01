@@ -1501,6 +1501,58 @@ with tabs[4]:
     st.header("💵 월배당 펀드 맞춤 설계 (유안타 월지급식 3종)")
     st.caption("매달 월급처럼 분배금을 받는 유안타증권 월지급식 펀드 3종 조합의 예상 월배당금과 장기 모으기 효과를 한눈에 비교해 볼 수 있습니다.")
 
+    # 실제 테스트 계좌(총 4만원) 월별 실제 배당금(세후 실수령) 누적 기록
+    TEST_FUND_PRINCIPALS = {"피델리티": 13200, "다올": 13200, "에이비": 13600}
+    TEST_DIVIDEND_HISTORY = [
+        {"지급월": "2026-12", "피델리티": 30, "다올": 72, "에이비": 104},
+    ]
+
+    _hist_cnt = len(TEST_DIVIDEND_HISTORY)
+    _avg_fid_m = sum(x["피델리티"] for x in TEST_DIVIDEND_HISTORY) / _hist_cnt
+    _avg_daol_m = sum(x["다올"] for x in TEST_DIVIDEND_HISTORY) / _hist_cnt
+    _avg_ab_m = sum(x["에이비"] for x in TEST_DIVIDEND_HISTORY) / _hist_cnt
+    _avg_tot_m = _avg_fid_m + _avg_daol_m + _avg_ab_m
+    _tot_test_prin = sum(TEST_FUND_PRINCIPALS.values())
+
+    _avg_fid_after = (_avg_fid_m / TEST_FUND_PRINCIPALS["피델리티"]) * 12.0 * 100.0
+    _avg_daol_after = (_avg_daol_m / TEST_FUND_PRINCIPALS["다올"]) * 12.0 * 100.0
+    _avg_ab_after = (_avg_ab_m / TEST_FUND_PRINCIPALS["에이비"]) * 12.0 * 100.0
+    _avg_tot_after = (_avg_tot_m / _tot_test_prin) * 12.0 * 100.0
+
+    # 세후 실수령 기준을 세전 연 분배율로 환산 (세후 모드 선택 시 실측 평균과 정확히 일치)
+    _def_r_fid = round(_avg_fid_after / 0.846, 2)
+    _def_r_daol = round(_avg_daol_after / 0.846, 2)
+    _def_r_ab = round(_avg_ab_after / 0.846, 2)
+
+    st.info(
+        f"📌 **실제 테스트 계좌 {_hist_cnt}개월 평균 실수령 기준 반영 중** "
+        f"(4만원 투자 시 월 평균 **{_avg_tot_m:,.0f}원** · 연 실수령 **{_avg_tot_after:.2f}%** | "
+        f"피델리티 연 {_avg_fid_after:.2f}% · 다올 연 {_avg_daol_after:.2f}% · 에이비 연 {_avg_ab_after:.2f}%)"
+    )
+
+    with st.expander(f"🧾 실제 테스트 계좌 월배당 누적 기록 보기 (총 {_hist_cnt}개월)", expanded=False):
+        hist_rows = []
+        for h in TEST_DIVIDEND_HISTORY:
+            h_tot = h["피델리티"] + h["다올"] + h["에이비"]
+            h_ann = (h_tot / _tot_test_prin) * 12.0 * 100.0
+            hist_rows.append({
+                "지급월": h["지급월"],
+                "피델리티 (13,200원)": f"{h['피델리티']:,}원",
+                "다올 폴른엔젤 (13,200원)": f"{h['다올']:,}원",
+                "에이비 고수익 (13,600원)": f"{h['에이비']:,}원",
+                "월 합계 (40,000원)": f"{h_tot:,}원",
+                "연 환산 실수령률": f"연 {h_ann:.2f}%"
+            })
+        hist_rows.append({
+            "지급월": f"평균 ({_hist_cnt}개월)",
+            "피델리티 (13,200원)": f"{_avg_fid_m:,.1f}원 (연 {_avg_fid_after:.2f}%)",
+            "다올 폴른엔젤 (13,200원)": f"{_avg_daol_m:,.1f}원 (연 {_avg_daol_after:.2f}%)",
+            "에이비 고수익 (13,600원)": f"{_avg_ab_m:,.1f}원 (연 {_avg_ab_after:.2f}%)",
+            "월 합계 (40,000원)": f"{_avg_tot_m:,.1f}원",
+            "연 환산 실수령률": f"연 {_avg_tot_after:.2f}%"
+        })
+        st.dataframe(pd.DataFrame(hist_rows), use_container_width=True, hide_index=True)
+
     # 1. 추천 조합 & 투자 조건 설정
     preset_choice = st.radio(
         "📌 조합 유형 선택",
@@ -1534,12 +1586,12 @@ with tabs[4]:
     tax_mult = 0.846 if tax_mode.startswith("세후") else 1.0
     tax_label = "세후" if tax_mode.startswith("세후") else "세전"
 
-    with st.expander("⚙️ 펀드별 예상 연 분배율 조정 (참고용 기본값)", expanded=False):
+    with st.expander("⚙️ 펀드별 예상 연 분배율 조정 (실제 테스트 계좌 평균 자동 반영)", expanded=False):
         rc1, rc2, rc3 = st.columns(3)
-        r_fid = rc1.number_input("피델리티 글로벌 배당 인컴 (연 %)", min_value=0.0, max_value=20.0, value=4.5, step=0.1, format="%.1f", key="md_r_fid")
-        r_daol = rc2.number_input("다올 미국 폴른엔젤 하이일드 (연 %)", min_value=0.0, max_value=20.0, value=6.0, step=0.1, format="%.1f", key="md_r_daol")
-        r_ab = rc3.number_input("에이비 글로벌 고수익 (연 %)", min_value=0.0, max_value=20.0, value=7.5, step=0.1, format="%.1f", key="md_r_ab")
-        st.caption("※ 월지급식 펀드는 확정 금리가 아니며 시장 상황과 운용 실적에 따라 매월 분배율이 달라집니다. 상담 시 최신 분배율에 맞춰 숫자를 조정해 보세요.")
+        r_fid = rc1.number_input("피델리티 글로벌 배당 인컴 (세전 연 %)", min_value=0.0, max_value=25.0, value=_def_r_fid, step=0.1, format="%.2f", key="md_r_fid_v2")
+        r_daol = rc2.number_input("다올 미국 폴른엔젤 하이일드 (세전 연 %)", min_value=0.0, max_value=25.0, value=_def_r_daol, step=0.1, format="%.2f", key="md_r_daol_v2")
+        r_ab = rc3.number_input("에이비 글로벌 고수익 (세전 연 %)", min_value=0.0, max_value=25.0, value=_def_r_ab, step=0.1, format="%.2f", key="md_r_ab_v2")
+        st.caption("※ 기본값은 실제 테스트 계좌 누적 평균 실수령액을 세전 연 분배율로 환산한 수치입니다. 상담 시 원하시는 수치로 자유롭게 조정하실 수 있습니다.")
 
     lump_won = lump_man * 10000
     w_sum = w_fid + w_daol + w_ab
