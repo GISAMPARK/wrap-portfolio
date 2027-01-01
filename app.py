@@ -1549,8 +1549,8 @@ with tabs[4]:
         {
             "펀드명": "피델리티 월지급식 글로벌 배당 인컴",
             "가입유형": "온라인 선취형 (A-e) · 글로벌 배당주",
-            "연배당률": f"세전 약 {_def_r_fid:.2f}%<br><span style='color:#15803D; font-size:12px;'>실수령 연 {_avg_fid_after:.2f}% (실측)</span>",
-            "월배당률": f"세전 약 {_def_r_fid/12:.2f}%<br><span style='color:#15803D; font-size:12px;'>실수령 월 {_avg_fid_after/12:.2f}%</span>",
+            "연배당률": f"세전 약 {_def_r_fid:.2f}%<br><span style='color:#15803D; font-size:12px;'>세후 연 {_avg_fid_after:.2f}%</span>",
+            "월배당률": f"세전 약 {_def_r_fid/12:.2f}%<br><span style='color:#15803D; font-size:12px;'>세후 월 {_avg_fid_after/12:.2f}%</span>",
             "배당주기": "<span style='background:#EFF6FF; color:#1D4ED8; padding:3px 8px; border-radius:4px; font-weight:bold;'>매월 1회</span>",
             "지급시기": "<b>매월 초~중순</b><br><span style='color:#64748B; font-size:12px;'>전월 말 결산 후 5영업일 이내</span>",
             "특징": "전 세계 우량 배당주에 분산 투자. 고정 목표 분배율 없이 실제 배당 수익 위주로 지급해 <b>원금 성장과 안정 배당</b>을 동시에 추구."
@@ -1576,8 +1576,8 @@ with tabs[4]:
         {
             "펀드명": "다올 월지급 미국 폴른엔젤 하이일드",
             "가입유형": "온라인 선취형(Ae)·미징구형(Ce) · 미국채권(환헤지)",
-            "연배당률": f"세전 약 {_def_r_daol:.2f}%<br><span style='color:#15803D; font-size:12px;'>실수령 연 {_avg_daol_after:.2f}% (실측)</span>",
-            "월배당률": f"세전 약 {_def_r_daol/12:.2f}%<br><span style='color:#15803D; font-size:12px;'>실수령 월 {_avg_daol_after/12:.2f}%</span>",
+            "연배당률": f"세전 약 {_def_r_daol:.2f}%<br><span style='color:#15803D; font-size:12px;'>세후 연 {_avg_daol_after:.2f}%</span>",
+            "월배당률": f"세전 약 {_def_r_daol/12:.2f}%<br><span style='color:#15803D; font-size:12px;'>세후 월 {_avg_daol_after/12:.2f}%</span>",
             "배당주기": "<span style='background:#F0FDFA; color:#0F766E; padding:3px 8px; border-radius:4px; font-weight:bold;'>매월 1회</span>",
             "지급시기": "<b>매월 하순</b><br><span style='color:#64748B; font-size:12px;'>매월 20일 기준 · 5영업일 이내</span>",
             "특징": "우량 등급에서 잠시 내려온 미국 회사채(폴른엔젤)에 투자해 일반 하이일드보다 신용 안정성을 챙기면서 높은 이자를 매월 20일 기준으로 지급."
@@ -1585,8 +1585,8 @@ with tabs[4]:
         {
             "펀드명": "에이비(AB) 월지급 글로벌 고수익",
             "가입유형": "온라인 선취형 (Ae) · 글로벌 고수익 채권",
-            "연배당률": f"세전 약 {_def_r_ab:.2f}%<br><span style='color:#15803D; font-size:12px;'>실수령 연 {_avg_ab_after:.2f}% (실측)</span>",
-            "월배당률": f"세전 약 {_def_r_ab/12:.2f}%<br><span style='color:#15803D; font-size:12px;'>실수령 월 {_avg_ab_after/12:.2f}%</span>",
+            "연배당률": f"세전 약 {_def_r_ab:.2f}%<br><span style='color:#15803D; font-size:12px;'>세후 연 {_avg_ab_after:.2f}%</span>",
+            "월배당률": f"세전 약 {_def_r_ab/12:.2f}%<br><span style='color:#15803D; font-size:12px;'>세후 월 {_avg_ab_after/12:.2f}%</span>",
             "배당주기": "<span style='background:#FFFBEB; color:#B45309; padding:3px 8px; border-radius:4px; font-weight:bold;'>매월 1회</span>",
             "지급시기": "<b>매월 하순</b><br><span style='color:#64748B; font-size:12px;'>매월 20일 기준 · 5영업일 이내</span>",
             "특징": "전 세계 고수익·신흥국 채권 이자를 바탕으로 <b>5종 중 월배당 체감이 가장 높음</b>. 단, 하락장 시 분배금 지급으로 기준가가 내려갈 수 있어 주식형과 분산 권장."
@@ -1631,43 +1631,12 @@ with tabs[4]:
         unsafe_allow_html=True
     )
 
-    st.info(
-        f"📌 **실제 테스트 계좌 {_hist_cnt}개월 평균 실수령 기준 반영 중** "
-        f"(4만원 투자 시 월 평균 **{_avg_tot_m:,.0f}원** · 연 실수령 **{_avg_tot_after:.2f}%** | "
-        f"피델리티 연 {_avg_fid_after:.2f}% · 다올 연 {_avg_daol_after:.2f}% · 에이비 연 {_avg_ab_after:.2f}%)"
-    )
-
-    with st.expander(f"🧾 실제 테스트 계좌 월배당 누적 기록 보기 (총 {_hist_cnt}개월)", expanded=False):
-        hist_rows = []
-        for h in TEST_DIVIDEND_HISTORY:
-            h_tot = h["피델리티"] + h["다올"] + h["에이비"]
-            h_ann = (h_tot / _tot_test_prin) * 12.0 * 100.0
-            hist_rows.append({
-                "지급월": h["지급월"],
-                "피델리티 (13,200원)": f"{h['피델리티']:,}원",
-                "다올 폴른엔젤 (13,200원)": f"{h['다올']:,}원",
-                "에이비 고수익 (13,600원)": f"{h['에이비']:,}원",
-                "월 합계 (40,000원)": f"{h_tot:,}원",
-                "연 환산 실수령률": f"연 {h_ann:.2f}%"
-            })
-        hist_rows.append({
-            "지급월": f"평균 ({_hist_cnt}개월)",
-            "피델리티 (13,200원)": f"{_avg_fid_m:,.1f}원 (연 {_avg_fid_after:.2f}%)",
-            "다올 폴른엔젤 (13,200원)": f"{_avg_daol_m:,.1f}원 (연 {_avg_daol_after:.2f}%)",
-            "에이비 고수익 (13,600원)": f"{_avg_ab_m:,.1f}원 (연 {_avg_ab_after:.2f}%)",
-            "월 합계 (40,000원)": f"{_avg_tot_m:,.1f}원",
-            "연 환산 실수령률": f"연 {_avg_tot_after:.2f}%"
-        })
-        st.dataframe(pd.DataFrame(hist_rows), use_container_width=True, hide_index=True)
-
-    with st.expander("⚙️ 펀드별 예상 연 분배율 조정 (테스트 계좌 실측 평균 자동 반영)", expanded=False):
-        rc1, rc2, rc3, rc4, rc5 = st.columns(5)
-        r_fid = rc1.number_input("피델리티 배당 인컴 (%)", min_value=0.0, max_value=25.0, value=_def_r_fid, step=0.1, format="%.2f", key="md_r_fid_v2")
-        r_daol = rc2.number_input("다올 폴른엔젤 (%)", min_value=0.0, max_value=25.0, value=_def_r_daol, step=0.1, format="%.2f", key="md_r_daol_v2")
-        r_ab = rc3.number_input("에이비 고수익 (%)", min_value=0.0, max_value=25.0, value=_def_r_ab, step=0.1, format="%.2f", key="md_r_ab_v2")
-        r_shinhan = rc4.number_input("신한 MAN 월배당 (%)", min_value=0.0, max_value=25.0, value=7.00, step=0.1, format="%.2f", key="md_r_shi_v2")
-        r_samsung = rc5.number_input("삼성 매월2회 배당 (%)", min_value=0.0, max_value=25.0, value=5.00, step=0.1, format="%.2f", key="md_r_sam_v2")
-        st.caption("※ 피델리티·다올·에이비는 실제 테스트 계좌 누적 평균 실수령액을 세전 연 분배율로 환산한 수치이며, 신한·삼성은 참고용 예상치입니다. 상담 시 원하시는 수치로 자유롭게 조정하실 수 있습니다.")
+    # 내부 기준 분배율 자동 적용 (테스트 계좌 누적 평균 및 최신 분배율, 화면 비노출)
+    r_fid = _def_r_fid
+    r_daol = _def_r_daol
+    r_ab = _def_r_ab
+    r_shinhan = 7.00
+    r_samsung = 5.00
 
     # 0-2. 펀드별 투자금액 직접 입력 월배당 계산기 (세전 / 세후 동시 표기 · 월 2회 1차/2차 분리 표기)
     st.markdown("---")
