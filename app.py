@@ -1681,12 +1681,11 @@ with tabs[4]:
     )
     st.caption(f"💡 **{suit_choice}**: {SUITABILITY_PRESETS[suit_choice]['desc']}")
 
-    c_inp1, c_inp2, c_inp3 = st.columns([1.2, 1.2, 1.0])
+    c_inp1, c_inp2 = st.columns(2)
     c_inp1.number_input("💰 목돈 투자금 (만원)", min_value=0, max_value=500000, step=500, key="md_lump_man", on_change=_sync_suitability_amounts)
     monthly_man = c_inp2.number_input("🗓️ 매월 추가 적립금 (만원)", min_value=0, max_value=10000, value=50, step=10, key="md_monthly_man")
-    tax_mode = c_inp3.radio("🧾 세금 기준", ["세후 (15.4% 차감)", "세전"], horizontal=True, key="md_tax_mode")
-    tax_mult = 0.846 if tax_mode.startswith("세후") else 1.0
-    tax_label = "세후" if tax_mode.startswith("세후") else "세전"
+    tax_mult = 0.846
+    tax_label = "세후"
 
     # 1. 펀드별 투자금액 직접 입력 월배당 계산기 (성향 선택 시 자동 채워지며 개별 수정도 가능)
     st.markdown("#### 🧮 펀드별 투자금액 및 예상 월배당 계산기")
@@ -1713,7 +1712,7 @@ with tabs[4]:
     d_tot_m_pre = sum((di["금액"] * 10000.0) * (di["연율"] / 100.0) / 12.0 for di in direct_items)
     d_tot_m_aft = d_tot_m_pre * 0.846
     blend_rate = ((d_tot_m_pre * 12.0) / lump_won * 100.0) if lump_won > 0 else 0.0
-    est_monthly_disp = d_tot_m_aft if tax_mode.startswith("세후") else d_tot_m_pre
+    est_monthly_disp = d_tot_m_aft
     est_annual_disp = est_monthly_disp * 12.0
 
     km1, km2, km3, km4 = st.columns(4)
