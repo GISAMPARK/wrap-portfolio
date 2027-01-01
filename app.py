@@ -8,11 +8,42 @@ from functools import reduce
 
 st.set_page_config(layout="wide", page_title="종합 자산관리 대시보드", page_icon="logo.png")
 
-# 👇 스마트폰 바탕화면 앱 아이콘 및 고급 상단 테마 CSS 적용 👇
+# 👇 스마트폰·아이패드 앱 아이콘 및 반응형 화면 최적화 CSS 적용 👇
 st.markdown("""
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="종합 자산관리">
+    <meta name="mobile-web-app-capable" content="yes">
     <link rel="apple-touch-icon" href="logo.png">
     <link rel="icon" type="image/png" sizes="192x192" href="logo.png">
     <style>
+        /* 스마트폰·아이패드 가로 스크롤 및 터치 최적화 */
+        div[data-testid="stMarkdownContainer"] {
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+        }
+        button[data-baseweb="tab"] {
+            white-space: nowrap;
+        }
+        @media (max-width: 1024px) {
+            .main-hero {
+                padding: 20px 18px !important;
+                border-radius: 12px !important;
+            }
+            .main-hero-title {
+                font-size: 22px !important;
+            }
+            .main-hero-sub {
+                font-size: 13px !important;
+            }
+            div[data-testid="stMarkdownContainer"] table {
+                min-width: 680px;
+                font-size: 12.5px !important;
+            }
+            div[data-testid="stMetric"] {
+                padding: 10px 12px !important;
+            }
+        }
         .main-hero {
             background: linear-gradient(135deg, #0F1E36 0%, #1A3358 55%, #244775 100%);
             border-radius: 16px;
@@ -1811,9 +1842,9 @@ with tabs[4]:
             unsafe_allow_html=True
         )
         cls_c1, cls_c2, cls_c3 = st.columns(3)
-        cls_sam = cls_c1.radio("삼성 매월2회 클래스", ["선취형(Ae · 선취0.25%)", "미징구형(Ce · 선취0%)"], horizontal=True, key="adm_cls_sam")
-        cls_shi = cls_c2.radio("신한 MAN 클래스", ["선취형(A-e · 선취0.40%)", "미징구형(C-e · 선취0%)"], horizontal=True, key="adm_cls_shi")
-        cls_daol = cls_c3.radio("다올 폴른엔젤 클래스", ["선취형(Ae · 선취0.40%)", "미징구형(Ce · 선취0%)"], horizontal=True, key="adm_cls_daol")
+        cls_sam = cls_c1.radio("삼성 매월2회 클래스", ["선취형(Ae · 선취0.25% / 유지0.20%)", "미징구형(Ce · 선취0% / 유지0.28%)"], horizontal=True, key="adm_cls_sam_v2")
+        cls_shi = cls_c2.radio("신한 MAN 클래스", ["선취형(A-e · 선취0.40% / 유지0.30%)", "미징구형(C-e · 선취0% / 유지0.50%)"], horizontal=True, key="adm_cls_shi_v2")
+        cls_daol = cls_c3.radio("다올 폴른엔젤 클래스", ["선취형(Ae · 선취0.40% / 유지0.325%)", "미징구형(Ce · 선취0% / 유지0.50%)"], horizontal=True, key="adm_cls_daol_v2")
 
         _def_front_sam = 0.25 if cls_sam.startswith("선취형") else 0.00
         _def_trail_sam = 0.20 if cls_sam.startswith("선취형") else 0.28
