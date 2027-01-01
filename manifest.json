@@ -1,0 +1,19 @@
+{
+  "name": "박프로의 자산관리",
+  "short_name": "박프로 자산관리",
+  "description": "박프로 맞춤형 종합 자산관리 · 월배당 설계 · 보장분석 대시보드",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0F1E36",
+  "theme_color": "#0F1E36",
+  "icons": [
+    {
+      "src": "logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

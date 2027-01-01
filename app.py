@@ -6,13 +6,13 @@ import plotly.graph_objects as go
 import yfinance as yf
 from functools import reduce
 
-st.set_page_config(layout="wide", page_title="종합 자산관리 대시보드", page_icon="logo.png")
+st.set_page_config(layout="wide", page_title="박프로의 자산관리", page_icon="logo.png")
 
 # 👇 스마트폰·아이패드 앱 아이콘 및 반응형 화면 최적화 CSS 적용 👇
 st.markdown("""
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="apple-mobile-web-app-title" content="종합 자산관리">
+    <meta name="apple-mobile-web-app-title" content="박프로의 자산관리">
     <meta name="mobile-web-app-capable" content="yes">
     <link rel="apple-touch-icon" href="logo.png">
     <link rel="icon" type="image/png" sizes="192x192" href="logo.png">
@@ -121,7 +121,7 @@ if not st.session_state["authenticated"]:
     with col2:
         st.markdown("""
             <div class="login-card">
-                <h2>종합 자산관리 대시보드</h2>
+                <h2>박프로의 자산관리</h2>
                 <p>안전한 고객 자산 현황 열람을 위해 비밀번호를 입력해 주세요.</p>
             </div>
         """, unsafe_allow_html=True)
@@ -469,9 +469,9 @@ def load_ins_analysis():
 # ==========================================
 st.markdown("""
     <div class="main-hero">
-        <div class="main-hero-kicker">맞춤형 자산관리 리포트</div>
-        <div class="main-hero-title">종합 자산관리 대시보드</div>
-        <div class="main-hero-sub">고객별 통합 포트폴리오 · 계좌별 수익률 추이 · 주요 증시 현황</div>
+        <div class="main-hero-kicker">맞춤형 프라이빗 자산관리 리포트</div>
+        <div class="main-hero-title">박프로의 자산관리</div>
+        <div class="main-hero-sub">고객별 통합 포트폴리오 · 월배당 펀드 설계 · 보장분석 · 주요 증시 현황</div>
     </div>
 """, unsafe_allow_html=True)
 

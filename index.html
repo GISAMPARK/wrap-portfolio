@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>박프로의 자산관리</title>
+  <meta name="application-name" content="박프로의 자산관리" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="박프로의 자산관리" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#0F1E36" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/png" href="logo.png" />
+  <link rel="apple-touch-icon" href="logo.png" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      background-color: #0F1E36;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "Malgun Gothic", sans-serif;
+    }
+    #splash {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: linear-gradient(135deg, #0F1E36 0%, #1B365D 100%);
+      color: #FFFFFF;
+      z-index: 10;
+      transition: opacity 0.35s ease;
+    }
+    #splash.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+    #splash img {
+      width: 96px;
+      height: 96px;
+      border-radius: 22px;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
+      margin-bottom: 18px;
+    }
+    #splash h1 {
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      margin-bottom: 8px;
+    }
+    #splash p {
+      font-size: 13px;
+      color: #D8BE84;
+    }
+    #app-frame {
+      width: 100vw;
+      height: 100dvh;
+      border: none;
+      display: block;
+      background: #FFFFFF;
+    }
+  </style>
+</head>
+<body>
+  <div id="splash">
+    <img src="logo.png" alt="박프로의 자산관리 로고" />
+    <h1>박프로의 자산관리</h1>
+    <p>안전한 자산관리 화면을 불러오는 중입니다...</p>
+  </div>
+  <iframe
+    id="app-frame"
+    src="https://wrap-portfolio-mgj4qprghavsszkkkofqks.streamlit.app/?embed=true&embed_options=light_theme"
+    allow="clipboard-read; clipboard-write"
+    title="박프로의 자산관리"
+  ></iframe>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function() {
+        navigator.serviceWorker.register('./sw.js').catch(function() {});
+      });
+    }
+    var frame = document.getElementById('app-frame');
+    var splash = document.getElementById('splash');
+    frame.addEventListener('load', function() {
+      setTimeout(function() { splash.classList.add('hidden'); }, 400);
+    });
+    setTimeout(function() { splash.classList.add('hidden'); }, 5000);
+  </script>
+</body>
+</html>
