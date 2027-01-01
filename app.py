@@ -1518,42 +1518,7 @@ def load_fund_lineup():
 # ==========================================
 with tabs[4]:
     st.header("💵 월배당 펀드 맞춤 설계 (유안타 온라인 정기배당 전체)")
-    st.caption("유안타증권에서 온라인·모바일로 바로 가입할 수 있는 모든 월배당·정기배당 펀드의 현황과 예상 월배당금, 장기 모으기 효과를 한눈에 비교해 볼 수 있습니다.")
-
-    # 0. 유안타 온라인 정기배당(월배당·월지급·분기배당) 펀드 전체 현황표 (fund_lineup.csv 자동 연동)
-    df_fl_all = load_fund_lineup()
-    if not df_fl_all.empty:
-        df_div_live = df_fl_all[
-            (df_fl_all["월지급여부"].isin(["월배당", "월지급", "분기배당"])) |
-            (df_fl_all["펀드명"].str.contains("월지급|월배당|월분배|매월|분기배당|분기지급", case=False, na=False))
-        ].copy()
-        if not df_div_live.empty:
-            def _payout_cycle(nm):
-                if "매월두번" in nm or "매월 2회" in nm:
-                    return "매월 2회"
-                elif "분기" in nm:
-                    return "분기 1회"
-                return "매월 1회"
-            df_div_live["배당주기"] = df_div_live["펀드명"].apply(_payout_cycle)
-            st.markdown(f"#### 📋 유안타증권 온라인 월배당·정기배당 펀드 전체 목록 (총 {len(df_div_live)}개)")
-            live_cols = ["펀드명", "운용사", "대분류", "배당주기", "위험등급", "클래스구분", "설정액(억원)", "총보수(%)", "선취수수료(%)", "1개월(%)", "3개월(%)", "6개월(%)", "1년(%)"]
-            live_cols = [c for c in live_cols if c in df_div_live.columns]
-            st.dataframe(
-                df_div_live[live_cols],
-                use_container_width=True,
-                hide_index=True,
-                column_config={
-                    "펀드명": st.column_config.TextColumn("펀드명", width="large"),
-                    "설정액(억원)": st.column_config.NumberColumn("설정액(억)", format="%,.0f"),
-                    "총보수(%)": st.column_config.NumberColumn("총보수(%)", format="%.3f%%"),
-                    "선취수수료(%)": st.column_config.NumberColumn("선취(%)", format="%.2f%%"),
-                    "1개월(%)": st.column_config.NumberColumn("1개월", format="%+.2f%%"),
-                    "3개월(%)": st.column_config.NumberColumn("3개월", format="%+.2f%%"),
-                    "6개월(%)": st.column_config.NumberColumn("6개월", format="%+.2f%%"),
-                    "1년(%)": st.column_config.NumberColumn("1년", format="%+.2f%%"),
-                }
-            )
-            st.markdown("---")
+    st.caption("유안타증권 온라인·모바일 매수 가능 월배당 펀드 5종의 연·월 배당률, 지급 시기, 배당 구조와 예상 월배당금을 한눈에 비교해 볼 수 있습니다.")
 
     # 실제 테스트 계좌(총 4만원) 월별 실제 배당금(세후 실수령) 누적 기록
     TEST_FUND_PRINCIPALS = {"피델리티": 13200, "다올": 13200, "에이비": 13600}
@@ -1577,6 +1542,94 @@ with tabs[4]:
     _def_r_fid = round(_avg_fid_after / 0.846, 2)
     _def_r_daol = round(_avg_daol_after / 0.846, 2)
     _def_r_ab = round(_avg_ab_after / 0.846, 2)
+
+    # 0. 월배당 펀드 5종 배당 핵심 비교표 (연배당률 · 월배당률 · 배당주기 · 지급시기 · 배당특징 중심)
+    st.markdown("#### 📋 유안타증권 온라인 월배당 펀드 5종 배당 핵심 비교")
+    div_spec_rows = [
+        {
+            "펀드명": "피델리티 월지급식 글로벌 배당 인컴",
+            "가입유형": "온라인 선취형 (A-e) · 글로벌 배당주",
+            "연배당률": f"세전 약 {_def_r_fid:.2f}%<br><span style='color:#15803D; font-size:12px;'>실수령 연 {_avg_fid_after:.2f}% (실측)</span>",
+            "월배당률": f"세전 약 {_def_r_fid/12:.2f}%<br><span style='color:#15803D; font-size:12px;'>실수령 월 {_avg_fid_after/12:.2f}%</span>",
+            "배당주기": "<span style='background:#EFF6FF; color:#1D4ED8; padding:3px 8px; border-radius:4px; font-weight:bold;'>매월 1회</span>",
+            "지급시기": "<b>매월 초~중순</b><br><span style='color:#64748B; font-size:12px;'>전월 말 결산 후 5영업일 이내</span>",
+            "특징": "전 세계 우량 배당주에 분산 투자. 고정 목표 분배율 없이 실제 배당 수익 위주로 지급해 <b>원금 성장과 안정 배당</b>을 동시에 추구."
+        },
+        {
+            "펀드명": "삼성 ETF를 담아 매월 두 번 배당",
+            "가입유형": "온라인 선취형(Ae)·미징구형(Ce) · 채권혼합",
+            "연배당률": "목표 연 5.00%<br><span style='color:#64748B; font-size:12px;'>세후 예상 연 4.23%</span>",
+            "월배당률": "목표 월 0.42%<br><span style='color:#7C3AED; font-size:12px; font-weight:bold;'>1회당 약 0.21% × 2회</span>",
+            "배당주기": "<span style='background:#F5F3FF; color:#6D28D9; padding:3px 8px; border-radius:4px; font-weight:bold;'>매월 2회</span>",
+            "지급시기": "<b>매월 1일 · 15일</b><br><span style='color:#6D28D9; font-size:12px;'>보름 간격 월 2회 분할 입금</span>",
+            "특징": "<b>국내 최초 월 2회 배당 공모펀드.</b> 고배당주·커버드콜·리츠·채권 상장지수펀드(ETF)를 자동 조합해 1일과 15일에 나눠 지급하며, 하락장엔 채권 비중을 조절해 방어."
+        },
+        {
+            "펀드명": "신한 MAN 글로벌 하이일드 월배당",
+            "가입유형": "온라인 선취형(A-e)·미징구형(C-e) · 해외채권(환헤지)",
+            "연배당률": "목표 연 7.00%<br><span style='color:#64748B; font-size:12px;'>세후 예상 연 5.92%</span>",
+            "월배당률": "목표 월 0.58%<br><span style='color:#64748B; font-size:12px;'>세후 예상 월 0.49%</span>",
+            "배당주기": "<span style='background:#FDF2F8; color:#BE185D; padding:3px 8px; border-radius:4px; font-weight:bold;'>매월 1회</span>",
+            "지급시기": "<b>매월 중순~하순</b><br><span style='color:#64748B; font-size:12px;'>월중 기준일 경과 후 입금</span>",
+            "특징": "글로벌 하이일드 회사채의 높은 이자 수익을 바탕으로 <b>연 7% 수준</b>을 목표로 매월 지급. 환헤지(H) 적용으로 환율 변동 부담을 낮춘 채권형 월배당."
+        },
+        {
+            "펀드명": "다올 월지급 미국 폴른엔젤 하이일드",
+            "가입유형": "온라인 선취형(Ae)·미징구형(Ce) · 미국채권(환헤지)",
+            "연배당률": f"세전 약 {_def_r_daol:.2f}%<br><span style='color:#15803D; font-size:12px;'>실수령 연 {_avg_daol_after:.2f}% (실측)</span>",
+            "월배당률": f"세전 약 {_def_r_daol/12:.2f}%<br><span style='color:#15803D; font-size:12px;'>실수령 월 {_avg_daol_after/12:.2f}%</span>",
+            "배당주기": "<span style='background:#F0FDFA; color:#0F766E; padding:3px 8px; border-radius:4px; font-weight:bold;'>매월 1회</span>",
+            "지급시기": "<b>매월 하순</b><br><span style='color:#64748B; font-size:12px;'>매월 20일 기준 · 5영업일 이내</span>",
+            "특징": "우량 등급에서 잠시 내려온 미국 회사채(폴른엔젤)에 투자해 일반 하이일드보다 신용 안정성을 챙기면서 높은 이자를 매월 20일 기준으로 지급."
+        },
+        {
+            "펀드명": "에이비(AB) 월지급 글로벌 고수익",
+            "가입유형": "온라인 선취형 (Ae) · 글로벌 고수익 채권",
+            "연배당률": f"세전 약 {_def_r_ab:.2f}%<br><span style='color:#15803D; font-size:12px;'>실수령 연 {_avg_ab_after:.2f}% (실측)</span>",
+            "월배당률": f"세전 약 {_def_r_ab/12:.2f}%<br><span style='color:#15803D; font-size:12px;'>실수령 월 {_avg_ab_after/12:.2f}%</span>",
+            "배당주기": "<span style='background:#FFFBEB; color:#B45309; padding:3px 8px; border-radius:4px; font-weight:bold;'>매월 1회</span>",
+            "지급시기": "<b>매월 하순</b><br><span style='color:#64748B; font-size:12px;'>매월 20일 기준 · 5영업일 이내</span>",
+            "특징": "전 세계 고수익·신흥국 채권 이자를 바탕으로 <b>5종 중 월배당 체감이 가장 높음</b>. 단, 하락장 시 분배금 지급으로 기준가가 내려갈 수 있어 주식형과 분산 권장."
+        },
+    ]
+
+    spec_html = []
+    spec_html.append('<table style="width:100%; border-collapse:collapse; font-size:13.5px; font-family:\'Malgun Gothic\',sans-serif; margin-bottom:10px;">')
+    spec_html.append('<thead><tr style="background:#0F1E36; color:#FFFFFF; text-align:center;">'
+        '<th style="padding:10px; text-align:left; width:21%;">펀드명 (가입 유형)</th>'
+        '<th style="padding:10px; width:13%;">연 배당률</th>'
+        '<th style="padding:10px; width:13%;">월 배당률</th>'
+        '<th style="padding:10px; width:9%;">배당주기</th>'
+        '<th style="padding:10px; width:15%;">매월 지급 시기</th>'
+        '<th style="padding:10px; text-align:left; width:29%;">배당 구조 및 핵심 특징</th>'
+        '</tr></thead><tbody>')
+    for idx_s, sr in enumerate(div_spec_rows):
+        bg_s = "#FFFFFF" if idx_s % 2 == 0 else "#F8FAFC"
+        spec_html.append(
+            f'<tr style="background:{bg_s}; border-bottom:1px solid #E2E8F0; vertical-align:middle;">'
+            f'<td style="padding:10px;"><b style="color:#0F1E36;">{sr["펀드명"]}</b><br><span style="font-size:11.5px; color:#64748B;">{sr["가입유형"]}</span></td>'
+            f'<td style="padding:10px; text-align:center; font-weight:bold;">{sr["연배당률"]}</td>'
+            f'<td style="padding:10px; text-align:center; font-weight:bold;">{sr["월배당률"]}</td>'
+            f'<td style="padding:10px; text-align:center; white-space:nowrap;">{sr["배당주기"]}</td>'
+            f'<td style="padding:10px; text-align:center;">{sr["지급시기"]}</td>'
+            f'<td style="padding:10px; line-height:1.55; color:#334155;">{sr["특징"]}</td>'
+            f'</tr>'
+        )
+    spec_html.append('</tbody></table>')
+    st.markdown("".join(spec_html), unsafe_allow_html=True)
+
+    # 월초 -> 월중 -> 월말 배당 캘린더 요약 배너
+    st.markdown(
+        '<div style="background:#F8FAFC; border:1px solid #CBD5E1; border-left:5px solid #0F1E36; border-radius:10px; padding:12px 16px; margin-bottom:14px; font-size:13.5px; font-family:\'Malgun Gothic\',sans-serif; color:#1E293B;">'
+        '<b>🗓️ 한 달 배당 입금 흐름 (조합 투자 시 월 3~4회 현금흐름 완성)</b><br>'
+        '<span style="color:#6D28D9; font-weight:bold;">① 매월 1일</span> 삼성 매월2회 (1차) &nbsp;→&nbsp; '
+        '<span style="color:#1D4ED8; font-weight:bold;">② 매월 초~중순</span> 피델리티 배당 인컴 &nbsp;→&nbsp; '
+        '<span style="color:#6D28D9; font-weight:bold;">③ 매월 15일</span> 삼성 매월2회 (2차) &nbsp;→&nbsp; '
+        '<span style="color:#BE185D; font-weight:bold;">④ 매월 중~하순</span> 신한 MAN 하이일드 &nbsp;→&nbsp; '
+        '<span style="color:#0F766E; font-weight:bold;">⑤ 매월 하순(20일 기준)</span> 다올 폴른엔젤 · 에이비 고수익'
+        '</div>',
+        unsafe_allow_html=True
+    )
 
     st.info(
         f"📌 **실제 테스트 계좌 {_hist_cnt}개월 평균 실수령 기준 반영 중** "
