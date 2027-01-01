@@ -1638,90 +1638,169 @@ with tabs[4]:
     r_shinhan = 7.00
     r_samsung = 5.00
 
-    # 0-2. 펀드별 투자금액 직접 입력 월배당 계산기 (세전 / 세후 동시 표기 · 월 2회 1차/2차 분리 표기)
+    # 적합성 진단형 4단계 5종 조합 정의 (초고배당 / 고배당 / 안정배당 / 저배당)
+    SUITABILITY_PRESETS = {
+        "🔥 초고배당 (월배당 극대화)": {"fid": 5, "sam": 10, "shi": 15, "daol": 25, "ab": 45, "desc": "매달 받는 현금흐름을 최대로 끌어올리는 공격적 월배당 조합"},
+        "⚡ 고배당 (현금흐름 중시)": {"fid": 15, "sam": 15, "shi": 20, "daol": 25, "ab": 25, "desc": "높은 월배당을 챙기면서 5종으로 고르게 분산하는 조합"},
+        "⚖️ 안정배당 (원금·배당 균형)": {"fid": 35, "sam": 25, "shi": 15, "daol": 15, "ab": 10, "desc": "배당주 성장과 채권 이자의 균형을 맞춘 대표 추천 조합"},
+        "🛡️ 저배당 (원금 성장 우선)": {"fid": 55, "sam": 25, "shi": 10, "daol": 5, "ab": 5, "desc": "장기 원금 성장을 최우선으로 하면서 꾸준한 배당을 받는 조합"},
+    }
+    preset_keys = list(SUITABILITY_PRESETS.keys())
+
+    if "md_suit_choice" not in st.session_state:
+        st.session_state["md_suit_choice"] = preset_keys[2]  # 기본: 안정배당
+    if "md_lump_man" not in st.session_state:
+        st.session_state["md_lump_man"] = 5000
+
+    def _sync_suitability_amounts():
+        sel = st.session_state.get("md_suit_choice", preset_keys[2])
+        tot_m = int(st.session_state.get("md_lump_man", 5000))
+        p = SUITABILITY_PRESETS.get(sel, SUITABILITY_PRESETS[preset_keys[2]])
+        v_fid = round(tot_m * p["fid"] / 100)
+        v_sam = round(tot_m * p["sam"] / 100)
+        v_shi = round(tot_m * p["shi"] / 100)
+        v_daol = round(tot_m * p["daol"] / 100)
+        v_ab = max(0, tot_m - (v_fid + v_sam + v_shi + v_daol))
+        st.session_state["calc_amt_fid"] = v_fid
+        st.session_state["calc_amt_sam"] = v_sam
+        st.session_state["calc_amt_shi"] = v_shi
+        st.session_state["calc_amt_daol"] = v_daol
+        st.session_state["calc_amt_ab"] = v_ab
+
+    if "calc_amt_fid" not in st.session_state:
+        _sync_suitability_amounts()
+
     st.markdown("---")
-    st.markdown("#### 🧮 펀드별 투자금액 직접 입력 월배당 계산기")
-    st.caption("각 펀드에 투자할 금액(만원)을 입력하면 세전(세후) 예상 월배당금을 바로 계산해 드립니다. 투자하지 않는 펀드는 0으로 두세요.")
+    st.markdown("#### 🎯 고객 성향별 맞춤 배당 조합 선택 (적합성 진단형)")
+    suit_choice = st.radio(
+        "투자 성향에 맞는 배당 유형을 선택하면 아래 5개 펀드 금액 계산기와 그래프에 즉시 반영됩니다.",
+        preset_keys,
+        horizontal=True,
+        key="md_suit_choice",
+        on_change=_sync_suitability_amounts
+    )
+    st.caption(f"💡 **{suit_choice}**: {SUITABILITY_PRESETS[suit_choice]['desc']}")
+
+    c_inp1, c_inp2, c_inp3 = st.columns([1.2, 1.2, 1.0])
+    c_inp1.number_input("💰 목돈 투자금 (만원)", min_value=0, max_value=500000, step=500, key="md_lump_man", on_change=_sync_suitability_amounts)
+    monthly_man = c_inp2.number_input("🗓️ 매월 추가 적립금 (만원)", min_value=0, max_value=10000, value=50, step=10, key="md_monthly_man")
+    tax_mode = c_inp3.radio("🧾 세금 기준", ["세후 (15.4% 차감)", "세전"], horizontal=True, key="md_tax_mode")
+    tax_mult = 0.846 if tax_mode.startswith("세후") else 1.0
+    tax_label = "세후" if tax_mode.startswith("세후") else "세전"
+
+    # 1. 펀드별 투자금액 직접 입력 월배당 계산기 (성향 선택 시 자동 채워지며 개별 수정도 가능)
+    st.markdown("#### 🧮 펀드별 투자금액 및 예상 월배당 계산기")
+    st.caption("성향을 선택하면 5개 펀드 금액이 자동 배분되며, 원하는 펀드 금액을 직접 수정하셔도 아래 표와 그래프에 즉시 반영됩니다.")
 
     dc1, dc2, dc3, dc4, dc5 = st.columns(5)
-    amt_fid_m = dc1.number_input("① 피델리티 배당 인컴 (만원)", min_value=0, max_value=500000, value=1000, step=100, key="calc_amt_fid")
-    amt_sam_m = dc2.number_input("② 삼성 매월2회 배당 (만원)", min_value=0, max_value=500000, value=1000, step=100, key="calc_amt_sam")
-    amt_shi_m = dc3.number_input("③ 신한 MAN 월배당 (만원)", min_value=0, max_value=500000, value=1000, step=100, key="calc_amt_shi")
-    amt_daol_m = dc4.number_input("④ 다올 폴른엔젤 (만원)", min_value=0, max_value=500000, value=1000, step=100, key="calc_amt_daol")
-    amt_ab_m = dc5.number_input("⑤ 에이비 고수익 (만원)", min_value=0, max_value=500000, value=1000, step=100, key="calc_amt_ab")
+    amt_fid_m = dc1.number_input("① 피델리티 배당 인컴 (만원)", min_value=0, max_value=500000, step=100, key="calc_amt_fid")
+    amt_sam_m = dc2.number_input("② 삼성 매월2회 배당 (만원)", min_value=0, max_value=500000, step=100, key="calc_amt_sam")
+    amt_shi_m = dc3.number_input("③ 신한 MAN 월배당 (만원)", min_value=0, max_value=500000, step=100, key="calc_amt_shi")
+    amt_daol_m = dc4.number_input("④ 다올 폴른엔젤 (만원)", min_value=0, max_value=500000, step=100, key="calc_amt_daol")
+    amt_ab_m = dc5.number_input("⑤ 에이비 고수익 (만원)", min_value=0, max_value=500000, step=100, key="calc_amt_ab")
 
     direct_items = [
-        {"명": "피델리티 월지급식 글로벌 배당 인컴", "금액": amt_fid_m, "연율": r_fid, "지급": "매월 초~중순 (월 1회)", "횟수": 1},
-        {"명": "삼성 ETF를 담아 매월 두 번 배당", "금액": amt_sam_m, "연율": r_samsung, "지급": "매월 1일 · 15일 (월 2회)", "횟수": 2},
-        {"명": "신한 MAN 글로벌 하이일드 월배당", "금액": amt_shi_m, "연율": r_shinhan, "지급": "매월 중순~하순 (월 1회)", "횟수": 1},
-        {"명": "다올 월지급 미국 폴른엔젤 하이일드", "금액": amt_daol_m, "연율": r_daol, "지급": "매월 하순 · 20일 기준 (월 1회)", "횟수": 1},
-        {"명": "에이비(AB) 월지급 글로벌 고수익", "금액": amt_ab_m, "연율": r_ab, "지급": "매월 하순 · 20일 기준 (월 1회)", "횟수": 1},
+        {"명": "피델리티 월지급식 글로벌 배당 인컴", "약칭": "피델리티 배당 인컴", "금액": amt_fid_m, "연율": r_fid, "지급": "매월 초~중순 (월 1회)", "횟수": 1, "색상": "#1D4ED8"},
+        {"명": "삼성 ETF를 담아 매월 두 번 배당", "약칭": "삼성 매월2회 배당", "금액": amt_sam_m, "연율": r_samsung, "지급": "매월 1일 · 15일 (월 2회)", "횟수": 2, "색상": "#7C3AED"},
+        {"명": "신한 MAN 글로벌 하이일드 월배당", "약칭": "신한 MAN 월배당", "금액": amt_shi_m, "연율": r_shinhan, "지급": "매월 중순~하순 (월 1회)", "횟수": 1, "색상": "#DB2777"},
+        {"명": "다올 월지급 미국 폴른엔젤 하이일드", "약칭": "다올 폴른엔젤 채권", "금액": amt_daol_m, "연율": r_daol, "지급": "매월 하순 · 20일 기준 (월 1회)", "횟수": 1, "색상": "#0D9488"},
+        {"명": "에이비(AB) 월지급 글로벌 고수익", "약칭": "에이비 고수익 채권", "금액": amt_ab_m, "연율": r_ab, "지급": "매월 하순 · 20일 기준 (월 1회)", "횟수": 1, "색상": "#D97706"},
     ]
 
     d_tot_man = sum(x["금액"] for x in direct_items)
-    d_rows = []
-    d_rows.append('<table style="width:100%; border-collapse:collapse; font-size:14px; font-family:\'Malgun Gothic\',sans-serif; margin-top:6px;">')
-    d_rows.append('<thead><tr style="background:#0F1E36; color:#FFFFFF; text-align:center;">'
-        '<th style="padding:10px; text-align:left;">펀드명</th>'
-        '<th style="padding:10px; text-align:right;">투자금액</th>'
-        '<th style="padding:10px; text-align:center;">예상 연 배당률</th>'
-        '<th style="padding:10px; text-align:center;">지급 시기</th>'
-        '<th style="padding:10px; text-align:right; background:#1E3A8A;">예상 월 배당금 · 세전 (세후)</th>'
-        '<th style="padding:10px; text-align:right;">연간 합계 · 세전 (세후)</th>'
-        '</tr></thead><tbody>')
+    lump_man = d_tot_man
+    lump_won = d_tot_man * 10000.0
+    d_tot_m_pre = sum((di["금액"] * 10000.0) * (di["연율"] / 100.0) / 12.0 for di in direct_items)
+    d_tot_m_aft = d_tot_m_pre * 0.846
+    blend_rate = ((d_tot_m_pre * 12.0) / lump_won * 100.0) if lump_won > 0 else 0.0
+    est_monthly_disp = d_tot_m_aft if tax_mode.startswith("세후") else d_tot_m_pre
+    est_annual_disp = est_monthly_disp * 12.0
 
-    d_tot_m_pre = 0.0
-    d_tot_m_aft = 0.0
-    for di in direct_items:
-        won = di["금액"] * 10000.0
-        m_pre = won * (di["연율"] / 100.0) / 12.0
-        m_aft = m_pre * 0.846
-        y_pre = m_pre * 12.0
-        y_aft = m_aft * 12.0
-        d_tot_m_pre += m_pre
-        d_tot_m_aft += m_aft
+    km1, km2, km3, km4 = st.columns(4)
+    km1.metric("총 투자금액", f"{d_tot_man:,.0f}만원")
+    km2.metric("조합 평균 예상 연 배당률", f"연 {blend_rate:.2f}%", "세전 기준")
+    km3.metric(f"예상 월 배당금 ({tax_label})", f"{est_monthly_disp:,.0f}원", "매월 수령 예상")
+    km4.metric(f"예상 연 배당금 합계 ({tax_label})", f"{est_annual_disp:,.0f}원")
 
-        if di["금액"] == 0:
-            row_style = "background:#F8FAFC; color:#94A3B8; border-bottom:1px solid #E2E8F0;"
-            m_cell = "0원 (세후 0원)"
-            y_cell = "0원 (세후 0원)"
-        else:
-            row_style = "background:#FFFFFF; color:#0F1E36; border-bottom:1px solid #E2E8F0;"
-            if di["횟수"] == 2:
-                half_pre = m_pre / 2.0
-                half_aft = m_aft / 2.0
-                m_cell = (
-                    f"<b>{m_pre:,.0f}원</b> <span style='color:#15803D; font-weight:bold;'>(세후 {m_aft:,.0f}원)</span>"
-                    f"<br><span style='font-size:12px; color:#6D28D9;'>↳ 1차(1일): {half_pre:,.0f}원 (세후 {half_aft:,.0f}원)</span>"
-                    f"<br><span style='font-size:12px; color:#6D28D9;'>↳ 2차(15일): {half_pre:,.0f}원 (세후 {half_aft:,.0f}원)</span>"
-                )
+    col_tbl, col_pie = st.columns([1.75, 1.0])
+    with col_tbl:
+        d_rows = []
+        d_rows.append('<table style="width:100%; border-collapse:collapse; font-size:13.5px; font-family:\'Malgun Gothic\',sans-serif; margin-top:6px;">')
+        d_rows.append('<thead><tr style="background:#0F1E36; color:#FFFFFF; text-align:center;">'
+            '<th style="padding:10px; text-align:left;">펀드명</th>'
+            '<th style="padding:10px;">비중</th>'
+            '<th style="padding:10px; text-align:right;">투자금액</th>'
+            '<th style="padding:10px; text-align:center;">연 배당률</th>'
+            '<th style="padding:10px; text-align:right; background:#1E3A8A;">예상 월 배당금 · 세전 (세후)</th>'
+            '<th style="padding:10px; text-align:right;">연간 합계 · 세전 (세후)</th>'
+            '</tr></thead><tbody>')
+
+        for di in direct_items:
+            won = di["금액"] * 10000.0
+            pct_share = (di["금액"] / d_tot_man * 100.0) if d_tot_man > 0 else 0.0
+            m_pre = won * (di["연율"] / 100.0) / 12.0
+            m_aft = m_pre * 0.846
+            y_pre = m_pre * 12.0
+            y_aft = m_aft * 12.0
+
+            if di["금액"] == 0:
+                row_style = "background:#F8FAFC; color:#94A3B8; border-bottom:1px solid #E2E8F0;"
+                m_cell = "0원 (세후 0원)"
+                y_cell = "0원 (세후 0원)"
             else:
-                m_cell = f"<b>{m_pre:,.0f}원</b> <span style='color:#15803D; font-weight:bold;'>(세후 {m_aft:,.0f}원)</span>"
-            y_cell = f"{y_pre:,.0f}원 <span style='color:#475569;'>(세후 {y_aft:,.0f}원)</span>"
+                row_style = "background:#FFFFFF; color:#0F1E36; border-bottom:1px solid #E2E8F0;"
+                if di["횟수"] == 2:
+                    half_pre = m_pre / 2.0
+                    half_aft = m_aft / 2.0
+                    m_cell = (
+                        f"<b>{m_pre:,.0f}원</b> <span style='color:#15803D; font-weight:bold;'>(세후 {m_aft:,.0f}원)</span>"
+                        f"<br><span style='font-size:11.5px; color:#6D28D9;'>↳ 1차(1일): {half_pre:,.0f}원 (세후 {half_aft:,.0f}원)</span>"
+                        f"<br><span style='font-size:11.5px; color:#6D28D9;'>↳ 2차(15일): {half_pre:,.0f}원 (세후 {half_aft:,.0f}원)</span>"
+                    )
+                else:
+                    m_cell = f"<b>{m_pre:,.0f}원</b> <span style='color:#15803D; font-weight:bold;'>(세후 {m_aft:,.0f}원)</span>"
+                y_cell = f"{y_pre:,.0f}원 <span style='color:#475569;'>(세후 {y_aft:,.0f}원)</span>"
+
+            d_rows.append(
+                f'<tr style="{row_style}">'
+                f'<td style="padding:9px; font-weight:bold;">{di["명"]}<br><span style="font-size:11.5px; color:#64748B; font-weight:normal;">{di["지급"]}</span></td>'
+                f'<td style="padding:9px; text-align:center; font-weight:bold; color:{di["색상"]};">{pct_share:.0f}%</td>'
+                f'<td style="padding:9px; text-align:right;">{di["금액"]:,}만원</td>'
+                f'<td style="padding:9px; text-align:center;">연 {di["연율"]:.2f}%</td>'
+                f'<td style="padding:9px; text-align:right; background:#F0FDF4; line-height:1.55;">{m_cell}</td>'
+                f'<td style="padding:9px; text-align:right;">{y_cell}</td>'
+                f'</tr>'
+            )
 
         d_rows.append(
-            f'<tr style="{row_style}">'
-            f'<td style="padding:10px; font-weight:bold;">{di["명"]}</td>'
-            f'<td style="padding:10px; text-align:right;">{di["금액"]:,}만원</td>'
-            f'<td style="padding:10px; text-align:center;">연 {di["연율"]:.2f}%</td>'
-            f'<td style="padding:10px; text-align:center; font-size:13px;">{di["지급"]}</td>'
-            f'<td style="padding:10px; text-align:right; background:#F0FDF4; line-height:1.6;">{m_cell}</td>'
-            f'<td style="padding:10px; text-align:right;">{y_cell}</td>'
-            f'</tr>'
+            f'<tr style="background:#F1F5F9; border-top:2px solid #0F1E36; font-weight:bold;">'
+            f'<td style="padding:10px;">총 합계</td>'
+            f'<td style="padding:10px; text-align:center;">100%</td>'
+            f'<td style="padding:10px; text-align:right;">{d_tot_man:,}만원</td>'
+            f'<td style="padding:10px; text-align:center;">평균 {blend_rate:.2f}%</td>'
+            f'<td style="padding:10px; text-align:right; background:#DCFCE7; color:#0F1E36;">월 {d_tot_m_pre:,.0f}원 <span style="color:#15803D;">(세후 {d_tot_m_aft:,.0f}원)</span></td>'
+            f'<td style="padding:10px; text-align:right;">연 {d_tot_m_pre*12:,.0f}원 <span style="color:#475569;">(세후 {d_tot_m_aft*12:,.0f}원)</span></td>'
+            f'</tr></tbody></table><br>'
         )
+        st.markdown("".join(d_rows), unsafe_allow_html=True)
 
-    d_avg_rate = ((d_tot_m_pre * 12.0) / (d_tot_man * 10000.0) * 100.0) if d_tot_man > 0 else 0.0
-    d_rows.append(
-        f'<tr style="background:#F1F5F9; border-top:2px solid #0F1E36; font-weight:bold;">'
-        f'<td style="padding:11px;">총 합계</td>'
-        f'<td style="padding:11px; text-align:right;">{d_tot_man:,}만원</td>'
-        f'<td style="padding:11px; text-align:center;">평균 연 {d_avg_rate:.2f}%</td>'
-        f'<td style="padding:11px; text-align:center;">-</td>'
-        f'<td style="padding:11px; text-align:right; background:#DCFCE7; color:#0F1E36;">월 {d_tot_m_pre:,.0f}원 <span style="color:#15803D;">(세후 {d_tot_m_aft:,.0f}원)</span></td>'
-        f'<td style="padding:11px; text-align:right;">연 {d_tot_m_pre*12:,.0f}원 <span style="color:#475569;">(세후 {d_tot_m_aft*12:,.0f}원)</span></td>'
-        f'</tr></tbody></table><br>'
-    )
-    st.markdown("".join(d_rows), unsafe_allow_html=True)
+    with col_pie:
+        pie_df = pd.DataFrame([{"펀드": di["약칭"], "금액": di["금액"]} for di in direct_items if di["금액"] > 0])
+        if not pie_df.empty:
+            fig_md_pie = px.pie(
+                pie_df, names="펀드", values="금액", hole=0.46,
+                color="펀드",
+                color_discrete_map={
+                    "피델리티 배당 인컴": "#1D4ED8",
+                    "삼성 매월2회 배당": "#7C3AED",
+                    "신한 MAN 월배당": "#DB2777",
+                    "다올 폴른엔젤 채권": "#0D9488",
+                    "에이비 고수익 채권": "#D97706"
+                }
+            )
+            fig_md_pie.update_traces(textinfo="label+percent", textfont_size=12.5)
+            fig_md_pie.update_layout(height=320, margin=dict(t=15, b=10, l=10, r=10), showlegend=False)
+            st.plotly_chart(fig_md_pie, use_container_width=True)
 
     # 🔒 관리자 모드 활성화 시에만 표시: 월배당 펀드 예상 투권인 수수료 (선취·후취 60% + 유지보수 60%)
     if st.session_state.get("is_admin", False):
@@ -1834,157 +1913,35 @@ with tabs[4]:
 
     st.markdown("---")
 
-    # 1. 추천 조합 & 투자 조건 설정 (5종 전체 지원)
-    preset_choice = st.radio(
-        "📌 추천 조합 빠른 비교",
-        [
-            "안정·성장형 (피델리티 60 · 다올 25 · 에이비 15)",
-            "월배당 균형형 (피델리티 40 · 다올 30 · 에이비 30)",
-            "5종 분산형 (피델리티 35 · 삼성매월2회 20 · 신한하이일드 15 · 다올 15 · 에이비 15)",
-            "직접 비중 조절 (5종 전체)"
-        ],
-        horizontal=True,
-        key="md_preset_choice_v2"
-    )
+    # 3. 투자 금액별 성향별 예상 월배당금 한눈에 비교표 (초고배당 / 고배당 / 안정배당 / 저배당)
+    st.markdown(f"#### 📋 투자 금액별 성향별 예상 월배당금 비교표 ({tax_label} 기준)")
+    def _calc_preset_rate(pk):
+        p = SUITABILITY_PRESETS[pk]
+        return (p["fid"] * r_fid + p["sam"] * r_samsung + p["shi"] * r_shinhan + p["daol"] * r_daol + p["ab"] * r_ab) / 100.0
 
-    if preset_choice.startswith("안정·성장형"):
-        w_fid, w_daol, w_ab, w_shinhan, w_samsung = 60, 25, 15, 0, 0
-    elif preset_choice.startswith("월배당 균형형"):
-        w_fid, w_daol, w_ab, w_shinhan, w_samsung = 40, 30, 30, 0, 0
-    elif preset_choice.startswith("5종 분산형"):
-        w_fid, w_daol, w_ab, w_shinhan, w_samsung = 35, 15, 15, 15, 20
-    else:
-        wc1, wc2, wc3, wc4, wc5 = st.columns(5)
-        w_fid = wc1.number_input("피델리티 (%)", 0, 100, 35, 5, key="md_w_fid_v2")
-        w_samsung = wc2.number_input("삼성 매월2회 (%)", 0, 100, 20, 5, key="md_w_sam_v2")
-        w_shinhan = wc3.number_input("신한 하이일드 (%)", 0, 100, 15, 5, key="md_w_shi_v2")
-        w_daol = wc4.number_input("다올 폴른엔젤 (%)", 0, 100, 15, 5, key="md_w_daol_v2")
-        w_ab = wc5.number_input("에이비 고수익 (%)", 0, 100, 15, 5, key="md_w_ab_v2")
-        if (w_fid + w_daol + w_ab + w_shinhan + w_samsung) != 100:
-            st.warning(f"현재 입력 비중 합계가 {w_fid + w_daol + w_ab + w_shinhan + w_samsung}%입니다. 계산 시 자동으로 100% 비율로 환산해 적용합니다.")
-
-    c_inp1, c_inp2, c_inp3 = st.columns([1.2, 1.2, 1.0])
-    lump_man = c_inp1.number_input("💰 목돈 투자금 (만원)", min_value=0, max_value=500000, value=5000, step=500, key="md_lump_man")
-    monthly_man = c_inp2.number_input("🗓️ 매월 추가 적립금 (만원)", min_value=0, max_value=10000, value=50, step=10, key="md_monthly_man")
-    tax_mode = c_inp3.radio("🧾 세금 기준", ["세후 (15.4% 차감)", "세전"], horizontal=True, key="md_tax_mode")
-    tax_mult = 0.846 if tax_mode.startswith("세후") else 1.0
-    tax_label = "세후" if tax_mode.startswith("세후") else "세전"
-
-    lump_won = lump_man * 10000
-    w_sum = w_fid + w_daol + w_ab + w_shinhan + w_samsung
-    if w_sum <= 0:
-        w_fid, w_daol, w_ab, w_shinhan, w_samsung, w_sum = 60, 25, 15, 0, 0, 100
-
-    blend_rate = (w_fid * r_fid + w_daol * r_daol + w_ab * r_ab + w_shinhan * r_shinhan + w_samsung * r_samsung) / w_sum
-    est_annual_pre = lump_won * (blend_rate / 100.0)
-    est_annual_disp = est_annual_pre * tax_mult
-    est_monthly_disp = est_annual_disp / 12.0
-
-    st.markdown("---")
-    km1, km2, km3, km4 = st.columns(4)
-    km1.metric("현재 목돈 투자금", f"{lump_man:,.0f}만원")
-    km2.metric("조합 평균 예상 연 분배율", f"연 {blend_rate:.2f}%", "세전 기준")
-    km3.metric(f"예상 월 분배금 ({tax_label})", f"{est_monthly_disp:,.0f}원", "매월 수령 예상")
-    km4.metric(f"예상 연 분배금 합계 ({tax_label})", f"{est_annual_disp:,.0f}원")
-    st.markdown("---")
-
-    # 2. 선택한 금액 기준 펀드별 배분 상세 + 비중 도넛 차트
-    st.markdown("#### 📊 선택한 투자금 기준 펀드별 배분 및 예상 월배당")
-    fund_items = [
-        {"펀드명": "피델리티 월지급식 글로벌 배당 인컴 (온라인 선취형)", "약칭": "피델리티 배당 인컴", "유형": "글로벌 배당주 · 매월 1회 (원금 성장 기둥)", "비중": w_fid, "연분배율": r_fid, "색상": "#1D4ED8"},
-        {"펀드명": "삼성 ETF를 담아 매월 두 번 배당 (온라인 선취·미징구형)", "약칭": "삼성 매월2회 배당", "유형": "채권혼합 · 매월 2회 배당 (현금흐름 분산)", "비중": w_samsung, "연분배율": r_samsung, "색상": "#7C3AED"},
-        {"펀드명": "신한 MAN 글로벌 하이일드 월배당 (온라인 선취·미징구형)", "약칭": "신한 MAN 월배당", "유형": "글로벌 하이일드 채권 · 매월 1회", "비중": w_shinhan, "연분배율": r_shinhan, "색상": "#DB2777"},
-        {"펀드명": "다올 월지급 미국 폴른엔젤 하이일드 (온라인 선취·미징구형)", "약칭": "다올 폴른엔젤 채권", "유형": "미국 우량 회복채권 · 매월 1회 (안정 완충)", "비중": w_daol, "연분배율": r_daol, "색상": "#0D9488"},
-        {"펀드명": "에이비 월지급 글로벌 고수익 (온라인 선취형)", "약칭": "에이비 고수익 채권", "유형": "글로벌 고수익 채권 · 매월 1회 (월배당 보너스)", "비중": w_ab, "연분배율": r_ab, "색상": "#D97706"},
-    ]
-    active_fund_items = [fi for fi in fund_items if fi["비중"] > 0]
-
-    col_tbl, col_pie = st.columns([1.65, 1.0])
-    with col_tbl:
-        f_rows = []
-        f_rows.append('<table style="width:100%; border-collapse:collapse; font-size:14px; font-family:\'Malgun Gothic\',sans-serif;">')
-        f_rows.append('<thead><tr style="background:#0F1E36; color:#FFFFFF; text-align:center;">'
-            '<th style="padding:10px; text-align:left;">펀드명</th>'
-            '<th style="padding:10px;">비중</th>'
-            '<th style="padding:10px; text-align:right;">배분 금액</th>'
-            '<th style="padding:10px; text-align:right;">예상 연분배율</th>'
-            '<th style="padding:10px; text-align:right;">월 분배금(세전)</th>'
-            '<th style="padding:10px; text-align:right; background:#1E3A8A;">월 분배금(세후)</th>'
-            '</tr></thead><tbody>')
-        tot_pre_m = 0.0
-        tot_after_m = 0.0
-        for fi in active_fund_items:
-            pct_real = (fi["비중"] / w_sum) * 100.0
-            alloc_won = lump_won * (fi["비중"] / w_sum)
-            m_pre = alloc_won * (fi["연분배율"] / 100.0) / 12.0
-            m_after = m_pre * 0.846
-            tot_pre_m += m_pre
-            tot_after_m += m_after
-            f_rows.append(
-                f'<tr style="background:#FFFFFF; border-bottom:1px solid #E2E8F0;">'
-                f'<td style="padding:10px;"><b style="color:#0F1E36;">{fi["펀드명"]}</b><br><span style="font-size:12px; color:#64748B;">{fi["유형"]}</span></td>'
-                f'<td style="padding:10px; text-align:center; font-weight:bold; color:{fi["색상"]};">{pct_real:.0f}%</td>'
-                f'<td style="padding:10px; text-align:right;">{alloc_won/10000:,.0f}만원</td>'
-                f'<td style="padding:10px; text-align:right;">{fi["연분배율"]:.2f}%</td>'
-                f'<td style="padding:10px; text-align:right;">{m_pre:,.0f}원</td>'
-                f'<td style="padding:10px; text-align:right; font-weight:bold; color:#15803D; background:#F0FDF4;">{m_after:,.0f}원</td>'
-                f'</tr>'
-            )
-        f_rows.append(
-            f'<tr style="background:#F1F5F9; border-top:2px solid #0F1E36; font-weight:bold;">'
-            f'<td style="padding:10px;">합계 (평균 연 {blend_rate:.2f}%)</td>'
-            f'<td style="padding:10px; text-align:center;">100%</td>'
-            f'<td style="padding:10px; text-align:right;">{lump_man:,.0f}만원</td>'
-            f'<td style="padding:10px; text-align:right;">{blend_rate:.2f}%</td>'
-            f'<td style="padding:10px; text-align:right;">{tot_pre_m:,.0f}원</td>'
-            f'<td style="padding:10px; text-align:right; color:#15803D; background:#DCFCE7;">{tot_after_m:,.0f}원</td>'
-            f'</tr></tbody></table>'
-        )
-        st.markdown("".join(f_rows), unsafe_allow_html=True)
-
-    with col_pie:
-        pie_df = pd.DataFrame([{"펀드": fi["약칭"], "비중": fi["비중"]} for fi in active_fund_items])
-        if not pie_df.empty:
-            fig_md_pie = px.pie(
-                pie_df, names="펀드", values="비중", hole=0.48,
-                color="펀드",
-                color_discrete_map={
-                    "피델리티 배당 인컴": "#1D4ED8",
-                    "삼성 매월2회 배당": "#7C3AED",
-                    "신한 MAN 월배당": "#DB2777",
-                    "다올 폴른엔젤 채권": "#0D9488",
-                    "에이비 고수익 채권": "#D97706"
-                }
-            )
-            fig_md_pie.update_traces(textinfo="label+percent", textfont_size=13)
-            fig_md_pie.update_layout(height=280, margin=dict(t=10, b=10, l=10, r=10), showlegend=False)
-            st.plotly_chart(fig_md_pie, use_container_width=True)
-
-    st.markdown("---")
-
-    # 3. 투자 금액별 예상 월배당금 한눈에 비교표
-    st.markdown(f"#### 📋 투자 금액별 예상 월배당금 비교표 ({tax_label} 기준)")
-    rate_stable = (60 * r_fid + 25 * r_daol + 15 * r_ab) / 100.0
-    rate_income = (40 * r_fid + 30 * r_daol + 30 * r_ab) / 100.0
-    rate_five = (35 * r_fid + 20 * r_samsung + 15 * r_shinhan + 15 * r_daol + 15 * r_ab) / 100.0
+    rate_ultra = _calc_preset_rate(preset_keys[0])
+    rate_high = _calc_preset_rate(preset_keys[1])
+    rate_bal = _calc_preset_rate(preset_keys[2])
+    rate_low = _calc_preset_rate(preset_keys[3])
 
     tiers_man = [1000, 2000, 3000, 5000, 10000, 20000, 30000, 50000]
     t_rows = []
     t_rows.append('<table style="width:100%; border-collapse:collapse; font-size:14px; font-family:\'Malgun Gothic\',sans-serif;">')
     t_rows.append('<thead><tr style="background:#0F1E36; color:#FFFFFF; text-align:center;">'
         '<th style="padding:10px;">투자 금액</th>'
-        f'<th style="padding:10px; text-align:right;">안정·성장형<br><span style="font-size:11px; font-weight:normal;">(연 {rate_stable:.2f}%)</span></th>'
-        f'<th style="padding:10px; text-align:right;">월배당 균형형<br><span style="font-size:11px; font-weight:normal;">(연 {rate_income:.2f}%)</span></th>'
-        f'<th style="padding:10px; text-align:right;">5종 분산형<br><span style="font-size:11px; font-weight:normal;">(연 {rate_five:.2f}%)</span></th>'
-        f'<th style="padding:10px; text-align:right; background:#1E3A8A;">현재 선택 조합 (월)<br><span style="font-size:11px; font-weight:normal;">(연 {blend_rate:.2f}%)</span></th>'
-        f'<th style="padding:10px; text-align:right; background:#1E3A8A;">현재 선택 조합 (연 합계)</th>'
+        f'<th style="padding:10px; text-align:right;">🔥 초고배당<br><span style="font-size:11px; font-weight:normal;">(연 {rate_ultra:.2f}%)</span></th>'
+        f'<th style="padding:10px; text-align:right;">⚡ 고배당<br><span style="font-size:11px; font-weight:normal;">(연 {rate_high:.2f}%)</span></th>'
+        f'<th style="padding:10px; text-align:right;">⚖️ 안정배당<br><span style="font-size:11px; font-weight:normal;">(연 {rate_bal:.2f}%)</span></th>'
+        f'<th style="padding:10px; text-align:right;">🛡️ 저배당<br><span style="font-size:11px; font-weight:normal;">(연 {rate_low:.2f}%)</span></th>'
+        f'<th style="padding:10px; text-align:right; background:#1E3A8A;">현재 조합 (월 / 연)<br><span style="font-size:11px; font-weight:normal;">(연 {blend_rate:.2f}%)</span></th>'
         '</tr></thead><tbody>')
 
     for tm in tiers_man:
         tw = tm * 10000
-        m_st = tw * (rate_stable / 100.0) / 12.0 * tax_mult
-        m_in = tw * (rate_income / 100.0) / 12.0 * tax_mult
-        m_eq = tw * (rate_five / 100.0) / 12.0 * tax_mult
+        m_ul = tw * (rate_ultra / 100.0) / 12.0 * tax_mult
+        m_hi = tw * (rate_high / 100.0) / 12.0 * tax_mult
+        m_ba = tw * (rate_bal / 100.0) / 12.0 * tax_mult
+        m_lo = tw * (rate_low / 100.0) / 12.0 * tax_mult
         m_cur = tw * (blend_rate / 100.0) / 12.0 * tax_mult
         y_cur = m_cur * 12.0
         amt_label = f"{tm//10000}억원" if tm >= 10000 and tm % 10000 == 0 else f"{tm:,}만원"
@@ -1993,11 +1950,11 @@ with tabs[4]:
         t_rows.append(
             f'<tr style="background:{row_bg}; border-bottom:1px solid #E2E8F0;">'
             f'<td style="padding:9px; text-align:center; font-weight:bold; color:#0F1E36;">{amt_label}</td>'
-            f'<td style="padding:9px; text-align:right;">월 {m_st:,.0f}원</td>'
-            f'<td style="padding:9px; text-align:right;">월 {m_in:,.0f}원</td>'
-            f'<td style="padding:9px; text-align:right;">월 {m_eq:,.0f}원</td>'
-            f'<td style="padding:9px; text-align:right; font-weight:bold; color:#15803D; background:#F0FDF4;">월 {m_cur:,.0f}원</td>'
-            f'<td style="padding:9px; text-align:right; font-weight:bold; color:#0F1E36; background:#F8FAFC;">연 {y_cur:,.0f}원</td>'
+            f'<td style="padding:9px; text-align:right;">월 {m_ul:,.0f}원</td>'
+            f'<td style="padding:9px; text-align:right;">월 {m_hi:,.0f}원</td>'
+            f'<td style="padding:9px; text-align:right;">월 {m_ba:,.0f}원</td>'
+            f'<td style="padding:9px; text-align:right;">월 {m_lo:,.0f}원</td>'
+            f'<td style="padding:9px; text-align:right; font-weight:bold; color:#15803D; background:#F0FDF4;">월 {m_cur:,.0f}원 <span style="color:#475569; font-weight:normal;">(연 {y_cur:,.0f}원)</span></td>'
             f'</tr>'
         )
     t_rows.append('</tbody></table><br>')
