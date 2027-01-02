@@ -2112,7 +2112,110 @@ with tabs[5]:
     if df_fl.empty:
         st.info("펀드 라인업 파일(fund_lineup.csv)을 불러올 수 없습니다.")
     else:
+        # 🌟 2027년 박프로 추천 펀드 조합 (상담용)
+        st.markdown("#### 🌟 2027년 추천 펀드 조합 (S&P500 · 나스닥100 초과수익 설계)")
+        REC_2027_PORTFOLIOS = {
+            "🔥 추천 조합 ① 미국·AI 초격차 성장형 (초과수익 집중)": {
+                "desc": "미국 대표 500개 기업(S&P500)을 중심에 두고, 앞으로 10년을 이끌 글로벌 반도체·AI 상위 10개 기업·우주항공에 분산 투자해 지수 대비 초과수익을 노리는 조합입니다.",
+                "items": [
+                    {"검색명": "삼성미국S&P500인덱스증권자투자신탁UH[주식]Ae클래스", "표시명": "삼성 미국 S&P500 인덱스 (UH)", "약칭": "미국 S&P500", "비중": 40, "역할": "미국 대표 500대 기업 기본 기둥", "색상": "#1D4ED8"},
+                    {"검색명": "삼성글로벌반도체증권자투자신탁UH[주식]Ae클래스", "표시명": "삼성 글로벌 반도체 (UH)", "약칭": "글로벌 반도체", "비중": 30, "역할": "AI 시대 핵심 반도체 수익 엔진", "색상": "#7C3AED"},
+                    {"검색명": "한국투자글로벌AI&반도체TOP10증권자투자신탁H(주식)종류A-e", "표시명": "한국투자 글로벌 AI&반도체 TOP10 (H)", "약칭": "AI&반도체 TOP10", "비중": 20, "역할": "글로벌 AI·반도체 최상위 10개 집중", "색상": "#0D9488"},
+                    {"검색명": "NH-Amundi글로벌우주항공증권자투자신탁(UH)[주식]ClassAe", "표시명": "NH-Amundi 글로벌 우주항공 (UH)", "약칭": "글로벌 우주항공", "비중": 10, "역할": "방산·우주항공 차세대 성장 테마", "색상": "#D97706"},
+                ]
+            },
+            "⚡ 추천 조합 ② 심플 미국 핵심 3종 (이해하기 쉬운 분산)": {
+                "desc": "미국 대표 지수(S&P500)와 미국 반도체 지수, 글로벌 빅테크 1등주 3가지만 깔끔하게 묶어 누구나 쉽게 이해하고 장기 적립하기 좋은 조합입니다.",
+                "items": [
+                    {"검색명": "삼성미국S&P500인덱스증권자투자신탁UH[주식]Ae클래스", "표시명": "삼성 미국 S&P500 인덱스 (UH)", "약칭": "미국 S&P500", "비중": 40, "역할": "미국 대표 지수 중심축", "색상": "#1D4ED8"},
+                    {"검색명": "유리필라델피아반도체인덱스증권자투자신탁UH[주식]ClassA-e", "표시명": "유리 필라델피아 반도체 인덱스 (UH)", "약칭": "필라델피아 반도체", "비중": 30, "역할": "미국 반도체 대표 지수 추종", "색상": "#7C3AED"},
+                    {"검색명": "다올글로벌빅테크1등주증권투자신탁[주식]종류Ae", "표시명": "다올 글로벌 빅테크 1등주", "약칭": "글로벌 빅테크", "비중": 30, "역할": "나스닥100 대체 · 글로벌 기술 1등주", "색상": "#0D9488"},
+                ]
+            }
+        }
+
+        rc_top1, rc_top2 = st.columns([2.2, 1.0])
+        rec_choice = rc_top1.radio("추천 조합 선택", list(REC_2027_PORTFOLIOS.keys()), horizontal=True, key="fl_rec_2027_choice")
+        rec_inv_man = rc_top2.number_input("💰 상담용 투자금액 (만원)", min_value=100, max_value=500000, value=3000, step=500, key="fl_rec_2027_amt")
+        rec_info = REC_2027_PORTFOLIOS[rec_choice]
+        st.caption(f"💡 {rec_info['desc']}")
+
+        rec_col_tbl, rec_col_pie = st.columns([1.85, 1.0])
+        with rec_col_tbl:
+            r_rows = []
+            r_rows.append('<table style="width:100%; border-collapse:collapse; font-size:13.5px; font-family:\'Malgun Gothic\',sans-serif;">')
+            r_rows.append('<thead><tr style="background:#0F1E36; color:#FFFFFF; text-align:center;">'
+                '<th style="padding:10px; text-align:left;">추천 펀드명 (역할)</th>'
+                '<th style="padding:10px;">비중</th>'
+                '<th style="padding:10px; text-align:right;">배분 금액</th>'
+                '<th style="padding:10px; text-align:right;">설정액</th>'
+                '<th style="padding:10px; text-align:right;">총보수</th>'
+                '<th style="padding:10px; text-align:right;">최근 1년</th>'
+                '<th style="padding:10px; text-align:right; background:#1E3A8A;">최근 3년</th>'
+                '</tr></thead><tbody>')
+
+            w_1y_sum = 0.0
+            w_3y_sum = 0.0
+            w_fee_sum = 0.0
+            for ri in rec_info["items"]:
+                matched = df_fl[df_fl["펀드명"] == ri["검색명"]]
+                if not matched.empty:
+                    mrow = matched.iloc[0]
+                    aum_val = mrow.get("설정액(억원)", 0)
+                    fee_val = float(mrow.get("총보수(%)", 0) or 0)
+                    y1_val = float(mrow.get("1년(%)", 0) or 0)
+                    y3_val = float(mrow.get("3년(%)", 0) or 0)
+                    aum_txt = f"{aum_val:,.0f}억" if pd.notna(aum_val) and aum_val > 0 else "-"
+                else:
+                    fee_val, y1_val, y3_val = 0.0, 0.0, 0.0
+                    aum_txt = "-"
+
+                w_ratio = ri["비중"] / 100.0
+                w_1y_sum += y1_val * w_ratio
+                w_3y_sum += y3_val * w_ratio
+                w_fee_sum += fee_val * w_ratio
+                alloc_m = rec_inv_man * w_ratio
+                y1_col = "#DC2626" if y1_val > 0 else ("#2563EB" if y1_val < 0 else "#334155")
+                y3_col = "#DC2626" if y3_val > 0 else ("#2563EB" if y3_val < 0 else "#334155")
+
+                r_rows.append(
+                    f'<tr style="background:#FFFFFF; border-bottom:1px solid #E2E8F0;">'
+                    f'<td style="padding:9px;"><b style="color:#0F1E36;">{ri["표시명"]}</b><br><span style="font-size:11.5px; color:#64748B;">{ri["역할"]}</span></td>'
+                    f'<td style="padding:9px; text-align:center; font-weight:bold; color:{ri["색상"]};">{ri["비중"]}%</td>'
+                    f'<td style="padding:9px; text-align:right; font-weight:bold;">{alloc_m:,.0f}만원</td>'
+                    f'<td style="padding:9px; text-align:right;">{aum_txt}</td>'
+                    f'<td style="padding:9px; text-align:right;">{fee_val:.3f}%</td>'
+                    f'<td style="padding:9px; text-align:right; font-weight:bold; color:{y1_col};">{y1_val:+.2f}%</td>'
+                    f'<td style="padding:9px; text-align:right; font-weight:bold; color:{y3_col}; background:#EFF6FF;">{y3_val:+.2f}%</td>'
+                    f'</tr>'
+                )
+
+            r_rows.append(
+                f'<tr style="background:#F1F5F9; border-top:2px solid #0F1E36; font-weight:bold;">'
+                f'<td style="padding:10px;">조합 가중 평균 (비중 합계 100%)</td>'
+                f'<td style="padding:10px; text-align:center;">100%</td>'
+                f'<td style="padding:10px; text-align:right;">{rec_inv_man:,}만원</td>'
+                f'<td style="padding:10px; text-align:center;">-</td>'
+                f'<td style="padding:10px; text-align:right;">{w_fee_sum:.3f}%</td>'
+                f'<td style="padding:10px; text-align:right; color:#DC2626;">{w_1y_sum:+.2f}%</td>'
+                f'<td style="padding:10px; text-align:right; color:#DC2626; background:#DBEAFE;">{w_3y_sum:+.2f}%</td>'
+                f'</tr></tbody></table>'
+            )
+            st.markdown("".join(r_rows), unsafe_allow_html=True)
+
+        with rec_col_pie:
+            rec_pie_df = pd.DataFrame([{"펀드": ri["약칭"], "비중": ri["비중"]} for ri in rec_info["items"]])
+            rec_color_map = {ri["약칭"]: ri["색상"] for ri in rec_info["items"]}
+            fig_rec_pie = px.pie(rec_pie_df, names="펀드", values="비중", hole=0.46, color="펀드", color_discrete_map=rec_color_map)
+            fig_rec_pie.update_traces(textinfo="label+percent", textfont_size=12.5)
+            fig_rec_pie.update_layout(height=270, margin=dict(t=10, b=10, l=10, r=10), showlegend=False)
+            st.plotly_chart(fig_rec_pie, use_container_width=True)
+
+        st.caption("※ 과거 수익률은 미래 수익을 보장하지 않습니다. 반도체·AI 테마 비중이 포함되어 변동성이 있을 수 있으므로 적립식·분할 매수를 권장합니다.")
+        st.markdown("---")
+
         # 필터 영역
+        st.markdown("#### 🔍 전체 온라인 펀드 검색")
         fl_c1, fl_c2, fl_c3, fl_c4 = st.columns([2.0, 1.0, 1.0, 1.1])
         fl_query = fl_c1.text_input("🔍 펀드명 · 운용사 검색", placeholder="예: 배당, 미국, 인도, 반도체, 채권, 월배당, 피델리티", key="fl_query")
         cat_opts = ["전체"] + [c for c in ["국내주식", "해외주식", "국내채권", "해외채권", "혼합형", "기타"] if c in df_fl["대분류"].unique()]
