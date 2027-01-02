@@ -1,4 +1,5 @@
 import os
+from datetime import datetime, timezone, timedelta
 import streamlit as st
 import pandas as pd
 import plotly.express as px
@@ -945,6 +946,8 @@ with tabs[0]:
                         ret = ((eval_amt - prin_amt) / prin_amt * 100) if prin_amt else 0
                         detailed_rows.append({"구분": "🟪 ISA계좌", "계좌": acc, "원금": prin_amt, "평가액": eval_amt, "수익률": ret})
 
+            current_kst_year = datetime.now(timezone(timedelta(hours=9))).year
+
             if not c_pen.empty:
                 for acc in c_pen['계좌명'].unique():
                     latest = c_pen[c_pen['계좌명'] == acc].iloc[-1]
@@ -953,7 +956,9 @@ with tabs[0]:
                     ret = ((eval_amt - prin_amt) / prin_amt * 100) if prin_amt else 0
                     total_pen_asset += eval_amt
                     total_pen_prin += prin_amt
-                    total_tax_paid += latest.get('올해납입액', 0)
+                    _dt_pen = pd.to_datetime(latest.get('날짜'), errors='coerce')
+                    if pd.notna(_dt_pen) and _dt_pen.year == current_kst_year:
+                        total_tax_paid += latest.get('올해납입액', 0)
                     detailed_rows.append({"구분": "🟩 연금저축", "계좌": acc, "원금": prin_amt, "평가액": eval_amt, "수익률": ret})
 
             if not c_irp.empty:
@@ -964,7 +969,9 @@ with tabs[0]:
                     ret = ((eval_amt - prin_amt) / prin_amt * 100) if prin_amt else 0
                     total_irp_asset += eval_amt
                     total_irp_prin += prin_amt
-                    total_irp_tax_paid += latest.get('올해납입액', 0)
+                    _dt_irp = pd.to_datetime(latest.get('날짜'), errors='coerce')
+                    if pd.notna(_dt_irp) and _dt_irp.year == current_kst_year:
+                        total_irp_tax_paid += latest.get('올해납입액', 0)
                     detailed_rows.append({"구분": "🟩 IRP", "계좌": acc, "원금": prin_amt, "평가액": eval_amt, "수익률": ret})
 
             if not c_stock.empty:
@@ -1003,7 +1010,7 @@ with tabs[0]:
                 tax_limit = 9000000
                 total_tax_all = total_tax_paid + total_irp_tax_paid
                 progress = min(total_tax_all / tax_limit, 1.0)
-                st.markdown(f"**🛡️ 올해 연금/IRP 세액공제 납입: <span style='color:#1F77B4;'>{total_tax_all:,.0f}원</span> / 한도 900만 원**", unsafe_allow_html=True)
+                st.markdown(f"**🛡️ {current_kst_year}년 연금/IRP 세액공제 납입: <span style='color:#1F77B4;'>{total_tax_all:,.0f}원</span> / 한도 900만 원**", unsafe_allow_html=True)
                 st.progress(progress)
 
             if terminated_accounts:
